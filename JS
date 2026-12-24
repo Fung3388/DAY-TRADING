@@ -1,0 +1,6 @@
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Authorization",
+};
+if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+// 之後所有回應（包含錯誤回應）也都要帶上 cors
