@@ -474,9 +474,9 @@
         // Data Mode ('sim' | 'live')
         dataMode: 'sim',
         workerConfig: {
-          url: '',
+          url: 'https://taiwan-stock-operate2.fung3388.workers.dev',
           token: '',
-          source: 'twse',  // 'twse' | 'fugle'
+          source: 'fugle', // 'twse' | 'fugle'
           pollSec: 5,
         },
         liveStatus: 'idle', // 'idle' | 'connecting' | 'connected' | 'error'
@@ -512,7 +512,11 @@
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            state.workerConfig = { ...state.workerConfig, ...parsed };
+            state.workerConfig = {
+              ...state.workerConfig,
+              ...parsed,
+              url: (parsed.url || state.workerConfig.url).trim().replace(/\/+$/, ''),
+            };
           }
         } catch (e) {
           // Ignore storage read errors
@@ -1108,12 +1112,16 @@
           json.price,
           json.lastPrice,
           json.closePrice,
+          json.tradePrice,
           json.z,
+          json.lastTrade?.price,
+          json.data?.lastTrade?.price,
           json.data?.lastPrice,
           json.data?.closePrice,
           json.data?.price,
           json.quote?.lastPrice,
           json.quote?.closePrice,
+          json.quote?.lastTrade?.price,
           json.msgArray?.[0]?.z,
           json.msgArray?.[0]?.y,
         ];
@@ -1128,8 +1136,10 @@
         const candidates = [
           json.previousClose,
           json.prevClose,
+          json.referencePrice,
           json.y,
           json.data?.previousClose,
+          json.data?.referencePrice,
           json.quote?.previousClose,
           json.msgArray?.[0]?.y,
         ];
@@ -1287,11 +1297,48 @@
       function initEvents() {
         // Populate tickers
         const tickerSelect = document.getElementById('ticker-select');
+        tickerSelect.innerHTML = '';
         TICKERS.forEach((t, idx) => {
           const opt = document.createElement('option');
           opt.value = idx;
           opt.textContent = `${t.code} ${t.name}`;
           tickerSelect.appendChild(opt);
+        });
+        tickerSelect.addEventListener('change', (e) => {
+          if (state.position) {
+            showToast('切換標的前請先平倉目前部位。', 'warn');
+            e.target.value = TICKERS.indexOf(state.ticker);
+            return;
+          }
+          initTickerData(TICKERS[Number(e.target.value)]);
+          if (state.dataMode === 'live') fetchLiveQuote();
+        });
+
+        // Custom ticker input (click or Enter key)
+        const applyCustomTicker = () => {
+          if (state.position) {
+            showToast('切換標的前請先平倉目前部位。', 'warn');
+            return;
+          }
+          const code = document.getElementById('custom-ticker-input').value.trim().toUpperCase();
+          if (!/^\d{4,6}[A-Z]?$/.test(code)) {
+            showToast('請輸入有效的台股代號 (例如 2330 或 00878)。', 'warn');
+            return;
+          }
+          const customTicker = {
+            code,
+            name: '自訂標的',
+            basePrice: state.currentPrice > 0 ? state.currentPrice : 100,
+            volatility: 0.0035,
+            decimals: 2,
+          };
+          initTickerData(customTicker);
+          showToast(`已切換至自訂標的：${code}`, 'info');
+          if (state.dataMode === 'live') fetchLiveQuote();
+        };
+        document.getElementById('btn-custom-ticker').addEventListener('click', applyCustomTicker);
+        document.getElementById('custom-ticker-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') applyCustomTicker();
         });
         tickerSelect.addEventListener('change', (e) => {
           if (state.position) {
