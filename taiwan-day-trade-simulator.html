@@ -271,6 +271,8 @@
       <span class="key-pill" style="color:#4ade80;">昨低(支撐)：<b id="klLow">--</b></span>
       <span class="key-pill" style="color:#cbd5e1;">昨收(平盤)：<b id="klClose">--</b></span>
       <span class="key-pill" style="color:#38bdf8;">Pivot：<b id="klPivot">--</b></span>
+      <button id="btnFetchPrevK" style="padding:3px 9px;font-size:12px;background:#0284c7;border-color:#0284c7;">↻ 抓昨K關鍵價位</button>
+      <span id="prevKStatus" style="color:#94a3b8;font-size:11px;"></span>
       <span id="biasTag" class="bias-tag" style="background:#334155;">判讀中</span>
     </div>
 
@@ -477,19 +479,29 @@ function seedBars(basePrice) {
   state.curPrice = state.bars[state.bars.length - 1].close;
 }
 
-async function fetchPrevDayLevels() {
-  if (state.mode !== "live") return;
+async function fetchPrevDayLevels(manual = false) {
+  const st = $("prevKStatus");
+  if (state.mode !== "live") {
+    if (st) st.textContent = "模擬模式（使用參考昨K）";
+    return;
+  }
   const baseUrl = (workerCfg.url || DEFAULT_WORKER).replace(/\/+$/, "");
   const endpoint = `${baseUrl}/candles?symbol=${encodeURIComponent(state.symbol)}`;
+  if (st) { st.textContent = "抓昨K中..."; st.style.color = "#facc15"; }
   try {
     const headers = {};
     if (workerCfg.token) headers["Authorization"] = `Bearer ${workerCfg.token}`;
     const res = await fetch(endpoint, { headers });
-    if (!res.ok) return;
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     const json = await res.json();
+    if (json?.error) throw new Error(json.error);
+    if (json?.msg && String(json.msg).includes("Worker is running")) {
+      throw new Error("Worker 尚未加入 /candles 端點");
+    }
     const list = json?.data || json?.candles || [];
     if (Array.isArray(list) && list.length > 0) {
-      // 富果歷史日K通常由新到舊排序，若今日已開盤則第1筆是今日、第2筆是昨日
       const todayStr = new Date().toISOString().slice(0, 10);
       const prev = list.length >= 2 && list[0]?.date === todayStr ? list[1] : list[0];
       const high = Number(prev?.high);
@@ -498,11 +510,20 @@ async function fetchPrevDayLevels() {
       if (high > 0 && low > 0 && close > 0) {
         const pivot = +((high + low + close) / 3).toFixed(2);
         state.prevDay = { high, low, close, pivot };
+        if (st) {
+          st.textContent = `✓ 已更新真實昨K (${prev?.date || "前一日"})`;
+          st.style.color = "#4ade80";
+        }
         renderAll();
+        return;
       }
     }
+    throw new Error("回傳無日K資料");
   } catch (e) {
-    // 靜默失敗，維持模擬昨K或先前值
+    if (st) {
+      st.textContent = `✗ 抓取失敗: ${e.message}`;
+      st.style.color = "#f87171";
+    }
   }
 }
 
@@ -930,6 +951,7 @@ function bindEvents() {
     if (state.mode === "live") fetchLiveQuote();
   });
 
+  $("btnFetchPrevK").addEventListener("click", () => fetchPrevDayLevels(true));
   $("btnFallbackSim").addEventListener("click", () => {
     state.mode = "sim";
     $("dataMode").value = "sim";
@@ -991,4 +1013,3 @@ renderAll();
 </script>
 </body>
 </html>
-
