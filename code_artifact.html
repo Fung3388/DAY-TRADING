@@ -1,1508 +1,826 @@
 <!DOCTYPE html>
-<html lang="zh-TW" class="dark">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台股當沖即時訓練模擬器 | 專業風報比交易終端</title>
-  <!-- Load Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Load Inter & Noto Sans TC fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          colors: {
-            tv: {
-              bg: '#0b0e14',
-              panel: '#131722',
-              border: '#2a2e39',
-              hover: '#1e222d',
-              text: '#d1d4dc',
-              muted: '#787b86',
-              up: '#ef5350',      // 台股紅漲
-              down: '#26a69a',    // 台股綠跌
-              accent: '#2962ff',
-              warn: '#f59e0b',
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <title>台股當沖即時訓練模擬器</title>
   <style>
-    * {
-      box-sizing: border-box;
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --up: #ef4444;     /* 台股紅漲 */
+      --down: #22c55e;   /* 台股綠跌 */
+      --accent: #38bdf8;
+      --warn: #f59e0b;
     }
+    * { box-sizing: border-box; }
     body {
-      background-color: #0b0e14;
-      color: #d1d4dc;
-      overflow-x: hidden;
+      margin: 0;
+      font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
     }
-    /* Custom thin scrollbars for trading terminal look */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
     }
-    ::-webkit-scrollbar-track {
-      background: #0b0e14;
+    .brand { font-weight: 700; font-size: 16px; color: var(--accent); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    select, input, button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
     }
-    ::-webkit-scrollbar-thumb {
-      background: #2a2e39;
-      border-radius: 3px;
+    button { cursor: pointer; font-weight: 600; transition: opacity .15s; }
+    button:hover { opacity: 0.9; }
+    .btn-primary { background: #0284c7; border-color: #0284c7; }
+    .btn-long { background: var(--up); border-color: var(--up); color: #fff; }
+    .btn-short { background: var(--down); border-color: var(--down); color: #052e16; }
+    .btn-close { background: var(--warn); border-color: var(--warn); color: #111827; }
+    .badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #334155;
     }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #434651;
+    .badge.ok { background: #14532d; color: #86efac; }
+    .badge.err { background: #7f1d1d; color: #fca5a5; }
+    .badge.sim { background: #1e3a8a; color: #93c5fd; }
+
+    #banner {
+      display: none;
+      margin: 10px 16px 0;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #422006;
+      border: 1px solid #a16207;
+      color: #fde68a;
+      font-size: 13px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
     }
-    .tabular-nums {
-      font-variant-numeric: tabular-nums;
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 12px;
+      padding: 12px 16px;
     }
-    /* Toast animation */
-    @keyframes slideIn {
-      from { transform: translateY(-12px); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
     }
-    .toast-enter {
-      animation: slideIn 0.2s ease-out forwards;
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .price-big { font-size: 20px; font-weight: 700; margin-right: 8px; }
+    canvas {
+      width: 100%;
+      height: 390px;
+      display: block;
+      background: #0b1120;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .preview-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.6;
+      margin: 8px 0;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .metric {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric .label { font-size: 11px; color: var(--muted); }
+    .metric .val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 4px;
+      text-align: right;
+    }
+    th:first-child, td:first-child,
+    th:nth-child(2), td:nth-child(2) { text-align: left; }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal {
+      width: min(440px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-tv-bg text-tv-text font-sans selection:bg-tv-accent/30">
+<body>
 
-  <!-- Toast Notification Container (No alert()/confirm() used) -->
-  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+<header>
+  <div class="brand">台股當沖即時訓練模擬器</div>
+  <div class="toolbar">
+    <select id="tickerSelect"></select>
+    <input id="customTicker" type="text" placeholder="自訂代號如 2603" style="width:120px" />
+    <button id="btnCustomTicker">切換</button>
 
-  <!-- Worker Settings Modal -->
-  <div id="worker-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-tv-panel border border-tv-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden">
-      <div class="px-4 py-3 border-b border-tv-border flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-tv-accent"></span>
-          <h3 class="text-sm font-bold text-white">Cloudflare Worker 即時行情設定</h3>
-        </div>
-        <button id="btn-close-modal" class="text-tv-muted hover:text-white text-lg leading-none px-1">&times;</button>
-      </div>
-      <div class="p-4 flex flex-col gap-3 text-xs">
-        <div>
-          <label class="block text-tv-muted mb-1">Worker 網址 (Base URL)</label>
-          <input id="cfg-worker-url" type="url" placeholder="https://your-worker.workers.dev"
-            class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-2 font-mono text-white focus:outline-none focus:border-tv-accent" />
-          <p class="text-[10px] text-tv-muted mt-1">※ 僅儲存在您本機瀏覽器的 localStorage，不會外傳。請勿加結尾斜線。</p>
-        </div>
-        <div>
-          <label class="block text-tv-muted mb-1">ACCESS_TOKEN (選填)</label>
-          <input id="cfg-worker-token" type="password" placeholder="若 Worker 有啟用驗證再填寫"
-            class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-2 font-mono text-white focus:outline-none focus:border-tv-accent" />
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-tv-muted mb-1">行情端點來源</label>
-            <select id="cfg-worker-source" class="w-full bg-tv-bg border border-tv-border rounded px-2 py-2 text-white focus:outline-none focus:border-tv-accent">
-              <option value="twse">TWSE 證交所 (/quote?symbol=...&src=twse)</option>
-              <option value="fugle">富果 Fugle (/quote?symbol=...)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-tv-muted mb-1">輪詢間隔 (秒)</label>
-            <input id="cfg-poll-sec" type="number" min="2" max="60" value="5"
-              class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-2 font-mono text-white focus:outline-none focus:border-tv-accent" />
-          </div>
-        </div>
-        <div class="bg-tv-bg/80 border border-tv-border/70 rounded p-2.5 text-[11px] text-tv-muted leading-relaxed">
-          <b class="text-amber-400">常見連線提醒：</b>若您在本地以 <code class="text-white">file:///</code> 開啟網頁，瀏覽器可能會阻擋跨域請求 (CORS)。建議部署至 GitHub Pages 並在 Worker 設定對應的 <code class="text-white">ALLOWED_ORIGIN</code>。
-        </div>
-      </div>
-      <div class="px-4 py-3 bg-tv-bg/60 border-t border-tv-border flex justify-end gap-2">
-        <button id="btn-cancel-modal" class="px-3 py-1.5 rounded border border-tv-border text-xs text-tv-muted hover:text-white transition">取消</button>
-        <button id="btn-save-worker" class="px-4 py-1.5 rounded bg-tv-accent hover:bg-blue-600 text-xs font-semibold text-white transition">儲存設定</button>
-      </div>
-    </div>
+    <select id="dataMode">
+      <option value="live">即時行情 (Worker)</option>
+      <option value="sim">模擬練習模式</option>
+    </select>
+    <select id="dataSource">
+      <option value="fugle">富果 Fugle</option>
+      <option value="twse">證交所 TWSE</option>
+    </select>
+    <span id="statusBadge" class="badge sim">準備中</span>
+    <button id="btnOpenSettings">⚙ Worker 設定</button>
+    <button id="btnReset">重置帳戶</button>
   </div>
+</header>
 
-  <!-- Top Navigation & Ticker Bar -->
-  <header class="bg-tv-panel border-b border-tv-border px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-    <!-- Left: Brand + Ticker Selector + Custom Ticker -->
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex items-center gap-2 pr-2 border-r border-tv-border">
-        <div class="w-7 h-7 rounded bg-gradient-to-br from-tv-up to-orange-500 flex items-center justify-center font-bold text-white text-sm shadow">
-          台
-        </div>
-        <div class="leading-tight">
-          <div class="text-sm font-bold text-white tracking-wide">台股當沖模擬器</div>
-          <div class="text-[10px] text-tv-muted">風報比紀律訓練終端</div>
-        </div>
+<div id="banner">
+  <span id="bannerText"></span>
+  <button id="btnFallbackSim">切回模擬模式</button>
+</div>
+
+<main>
+  <section class="card">
+    <div class="chart-head">
+      <div>
+        <span id="curSymbol" class="price-big">2330</span>
+        <span id="curPrice" class="price-big">--</span>
+        <span id="ohlcText" style="color:var(--muted)">O -- H -- L -- C --</span>
       </div>
-
-      <!-- Ticker Selector & Custom Input -->
-      <div class="flex flex-wrap items-center gap-2">
-        <select id="ticker-select" class="bg-tv-bg border border-tv-border rounded px-2 py-1.5 text-sm font-semibold text-white focus:outline-none focus:border-tv-accent cursor-pointer">
-          <!-- Populated by JS -->
-        </select>
-        <div class="flex items-center gap-1">
-          <input id="custom-ticker-input" type="text" maxlength="6" placeholder="代號(如2603)"
-            class="w-24 bg-tv-bg border border-tv-border rounded px-2 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-tv-accent uppercase" />
-          <button id="btn-custom-ticker" class="px-2 py-1.5 rounded bg-tv-hover border border-tv-border hover:border-tv-accent text-xs font-medium text-white transition">切換</button>
-        </div>
-        <div class="flex flex-col leading-tight">
-          <div class="flex items-baseline gap-2">
-            <span id="hdr-price" class="font-mono text-lg font-bold tabular-nums">--</span>
-            <span id="hdr-change" class="font-mono text-xs font-semibold tabular-nums">--</span>
-          </div>
-          <span id="hdr-source-label" class="text-[10px] text-tv-muted">模擬即時 1 分 K 線 (GBM)</span>
-        </div>
+      <div>
+        <label><input type="checkbox" id="showMA5" checked /> 5MA</label>
+        <label style="margin-left:8px;"><input type="checkbox" id="showMA20" checked /> 20MA</label>
       </div>
     </div>
 
-    <!-- Center/Right: Dual Mode Toggle + Worker Settings + Speed Controls -->
-    <div class="flex flex-wrap items-center gap-2">
-      <!-- Data Mode Toggle -->
-      <div class="flex items-center gap-0.5 bg-tv-bg border border-tv-border rounded p-0.5 text-xs">
-        <button id="btn-mode-sim" class="px-2.5 py-1 rounded font-semibold bg-tv-accent text-white transition">模擬練習</button>
-        <button id="btn-mode-live" class="px-2.5 py-1 rounded font-semibold text-tv-muted hover:text-white transition">即時行情 (Worker)</button>
-      </div>
+    <canvas id="chart"></canvas>
 
-      <!-- Worker Settings Button -->
-      <button id="btn-open-worker" class="px-2 py-1 rounded bg-tv-bg border border-tv-border hover:border-tv-accent text-xs font-medium text-tv-text flex items-center gap-1.5 transition" title="設定 Cloudflare Worker 網址與來源">
-        <span>⚙ Worker 設定</span>
-        <span id="live-status-dot" class="hidden w-2 h-2 rounded-full bg-tv-muted"></span>
-      </button>
-
-      <!-- Live Status Badge (Visible in Live Mode) -->
-      <span id="live-status-badge" class="hidden text-[10px] px-2 py-1 rounded border font-medium">未連線</span>
-
-      <!-- MA Toggles -->
-      <div class="flex items-center gap-1 bg-tv-bg border border-tv-border rounded p-0.5 text-xs">
-        <button id="btn-ma5" class="px-2 py-1 rounded font-medium transition bg-amber-500/20 text-amber-400 border border-amber-500/40" title="切換 5MA 均線">
-          5MA
-        </button>
-        <button id="btn-ma20" class="px-2 py-1 rounded font-medium transition bg-blue-500/20 text-blue-400 border border-blue-500/40" title="切換 20MA 均線">
-          20MA
-        </button>
-      </div>
-
-      <!-- Simulation Speed (Disabled/hidden in Live Mode) -->
-      <div class="flex items-center gap-1 bg-tv-bg border border-tv-border rounded p-0.5 text-xs" id="speed-controls">
-        <button data-speed="0" class="speed-btn px-2 py-1 rounded font-medium text-tv-muted hover:text-white hover:bg-tv-hover transition">暫停</button>
-        <button data-speed="1" class="speed-btn px-2 py-1 rounded font-medium bg-tv-accent text-white transition">1x</button>
-        <button data-speed="3" class="speed-btn px-2 py-1 rounded font-medium text-tv-muted hover:text-white hover:bg-tv-hover transition">3x</button>
-        <button data-speed="5" class="speed-btn px-2 py-1 rounded font-medium text-tv-muted hover:text-white hover:bg-tv-hover transition">5x</button>
-        <button data-speed="10" class="speed-btn px-2 py-1 rounded font-medium text-tv-muted hover:text-white hover:bg-tv-hover transition">10x</button>
-      </div>
-
-      <!-- Next Bar Button -->
-      <button id="btn-next-bar" class="px-2.5 py-1.5 rounded bg-tv-hover border border-tv-border hover:border-tv-accent text-xs font-medium text-white transition active:scale-95">
-        下一根K棒 ⏭
-      </button>
-
-      <!-- Reset Account -->
-      <button id="btn-reset" class="px-2.5 py-1.5 rounded bg-tv-bg border border-tv-border hover:border-tv-up hover:text-tv-up text-xs font-medium text-tv-muted transition">
-        重置帳戶
-      </button>
-    </div>
-  </header>
-
-  <!-- Live Error / CORS Guidance Banner -->
-  <div id="live-error-banner" class="hidden bg-amber-950/80 border-b border-amber-500/50 px-3 py-1.5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
-    <span id="live-error-text">無法連線至 Cloudflare Worker，請確認網址與 CORS 設定。</span>
-    <div class="flex items-center gap-2">
-      <button id="btn-banner-settings" class="underline hover:text-white">開啟 Worker 設定</button>
-      <button id="btn-banner-fallback" class="px-2 py-0.5 rounded bg-tv-panel border border-amber-400/50 hover:bg-tv-hover text-white">一鍵切回模擬模式</button>
-    </div>
-  </div>
-
-  <!-- Account Metrics Strip -->
-  <section class="bg-tv-panel/70 border-b border-tv-border px-3 py-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs shrink-0">
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">總權益 (Equity)</div>
-      <div id="stat-equity" class="font-mono font-bold text-sm text-white tabular-nums">1,000,000</div>
-    </div>
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">未實現損益 (含預估稅費)</div>
-      <div id="stat-unrealized" class="font-mono font-bold text-sm text-tv-muted tabular-nums">0</div>
-    </div>
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">已實現淨損益</div>
-      <div id="stat-realized" class="font-mono font-bold text-sm text-tv-muted tabular-nums">0</div>
-    </div>
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">勝率 (Win Rate)</div>
-      <div id="stat-winrate" class="font-mono font-bold text-sm text-white tabular-nums">0.0%</div>
-    </div>
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">獲利因子 (Profit Factor)</div>
-      <div id="stat-pf" class="font-mono font-bold text-sm text-white tabular-nums">--</div>
-    </div>
-    <div class="bg-tv-bg/60 border border-tv-border/60 rounded px-2.5 py-1.5">
-      <div class="text-tv-muted text-[10px]">總交易次數 (勝/敗)</div>
-      <div id="stat-trades" class="font-mono font-bold text-sm text-white tabular-nums">0 (0/0)</div>
-    </div>
-  </section>
-
-  <!-- Main Workspace: Chart + Order Panel -->
-  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
-
-    <!-- Left: Interactive Candlestick Chart (9 cols on lg) -->
-    <div class="lg:col-span-9 flex flex-col border-b lg:border-b-0 lg:border-r border-tv-border min-h-[420px] lg:min-h-[500px]">
-      <!-- Chart OHLC Info Bar -->
-      <div class="px-3 py-1.5 bg-tv-panel/40 border-b border-tv-border/50 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-        <div class="flex flex-wrap items-center gap-3 tabular-nums" id="ohlc-bar">
-          <span class="text-tv-muted">開: <b id="lbl-open" class="text-white">--</b></span>
-          <span class="text-tv-muted">高: <b id="lbl-high" class="text-tv-up">--</b></span>
-          <span class="text-tv-muted">低: <b id="lbl-low" class="text-tv-down">--</b></span>
-          <span class="text-tv-muted">收: <b id="lbl-close" class="text-white">--</b></span>
-          <span class="text-tv-muted">量: <b id="lbl-vol" class="text-amber-400">--</b></span>
-        </div>
-        <div class="flex items-center gap-3 text-[10px]">
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-tv-up inline-block"></span>紅漲 (上漲)</span>
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-tv-down inline-block"></span>綠跌 (下跌)</span>
-          <span class="text-amber-400">5MA</span>
-          <span class="text-blue-400">20MA</span>
-        </div>
-      </div>
-
-      <!-- Canvas Container -->
-      <div id="chart-container" class="relative flex-1 w-full h-full min-h-[360px] bg-tv-bg overflow-hidden">
-        <canvas id="chart-canvas" class="block w-full h-full cursor-crosshair"></canvas>
-      </div>
+    <div class="controls-row" id="simControls">
+      <span style="color:var(--muted);font-size:12px;">模擬速度：</span>
+      <button data-speed="0">暫停</button>
+      <button data-speed="1">1x</button>
+      <button data-speed="3">3x</button>
+      <button data-speed="5">5x</button>
+      <button id="btnNextBar">下一根 K</button>
     </div>
 
-    <!-- Right: Order & Risk-Reward Panel (3 cols on lg) -->
-    <aside class="lg:col-span-3 bg-tv-panel flex flex-col justify-between p-3 gap-3 overflow-y-auto">
-      <div class="flex flex-col gap-3">
-        <!-- Panel Title -->
-        <div class="flex items-center justify-between border-b border-tv-border pb-2">
-          <h2 class="text-sm font-bold text-white">下單與風報比設定</h2>
-          <span id="pos-status-badge" class="text-[10px] px-2 py-0.5 rounded bg-tv-bg border border-tv-border text-tv-muted">空手觀望中</span>
-        </div>
-
-        <!-- Sizing Mode Toggle -->
-        <div class="grid grid-cols-2 gap-1 bg-tv-bg p-1 rounded border border-tv-border text-xs">
-          <button id="mode-risk" class="py-1.5 rounded font-semibold bg-tv-accent text-white transition">依風險金額</button>
-          <button id="mode-shares" class="py-1.5 rounded font-semibold text-tv-muted hover:text-white transition">固定股數(張)</button>
-        </div>
-
-        <!-- Sizing Input -->
-        <div id="box-risk-amount" class="flex flex-col gap-1">
-          <label class="text-xs text-tv-muted flex justify-between">
-            <span>單筆最大風險金額 (元)</span>
-            <span class="text-[10px] text-amber-400">自動反推股數</span>
-          </label>
-          <input id="input-risk-amt" type="number" min="500" step="500" value="5000"
-            class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-1.5 font-mono text-sm text-white focus:outline-none focus:border-tv-accent tabular-nums" />
-        </div>
-
-        <div id="box-fixed-shares" class="hidden flex-col gap-1">
-          <label class="text-xs text-tv-muted flex justify-between">
-            <span>下單數量 (股 / 1000=1張)</span>
-            <span id="lbl-lots" class="text-[10px] text-tv-accent">1 張</span>
-          </label>
-          <input id="input-shares" type="number" min="100" step="100" value="1000"
-            class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-1.5 font-mono text-sm text-white focus:outline-none focus:border-tv-accent tabular-nums" />
-        </div>
-
-        <!-- Stop Loss % -->
-        <div class="flex flex-col gap-1">
-          <label class="text-xs text-tv-muted flex justify-between">
-            <span>止損比例 (SL %)</span>
-            <span id="lbl-tp-pct" class="text-[10px] text-tv-up font-mono">止盈: +3.60%</span>
-          </label>
-          <input id="input-sl-pct" type="number" min="0.2" max="10" step="0.1" value="1.2"
-            class="w-full bg-tv-bg border border-tv-border rounded px-2.5 py-1.5 font-mono text-sm text-white focus:outline-none focus:border-tv-accent tabular-nums" />
-        </div>
-
-        <!-- Risk-Reward Ratio Selector -->
-        <div class="flex flex-col gap-1">
-          <label class="text-xs text-tv-muted">風報比 (Risk : Reward)</label>
-          <div class="grid grid-cols-4 gap-1" id="rr-selector">
-            <button data-rr="1" class="rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-border bg-tv-bg text-tv-muted hover:text-white transition">1:1</button>
-            <button data-rr="1.5" class="rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-border bg-tv-bg text-tv-muted hover:text-white transition">1:1.5</button>
-            <button data-rr="2" class="rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-border bg-tv-bg text-tv-muted hover:text-white transition">1:2</button>
-            <button data-rr="3" class="rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-accent bg-tv-accent/20 text-white transition">1:3</button>
-          </div>
-        </div>
-
-        <!-- Taiwan Day-Trade Fee & Tax Settings -->
-        <div class="bg-tv-bg/60 border border-tv-border/70 rounded p-2 grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <label class="text-[10px] text-tv-muted block mb-0.5">手續費折扣 (折)</label>
-            <input id="input-discount" type="number" min="1" max="10" step="0.1" value="2.8"
-              class="w-full bg-tv-panel border border-tv-border rounded px-2 py-1 font-mono text-xs text-white focus:outline-none focus:border-tv-accent tabular-nums" />
-          </div>
-          <div>
-            <label class="text-[10px] text-tv-muted block mb-0.5">當沖證交稅 (%)</label>
-            <input id="input-tax" type="number" min="0" max="1" step="0.05" value="0.15"
-              class="w-full bg-tv-panel border border-tv-border rounded px-2 py-1 font-mono text-xs text-white focus:outline-none focus:border-tv-accent tabular-nums" />
-          </div>
-        </div>
-
-        <!-- Pre-Trade Calculation Preview -->
-        <div class="bg-tv-bg border border-tv-border rounded p-2.5 text-xs flex flex-col gap-1.5 font-mono tabular-nums">
-          <div class="flex justify-between text-tv-muted">
-            <span>預估股數 / 部位市值</span>
-            <span id="prev-size" class="text-white">--</span>
-          </div>
-          <div class="flex justify-between text-tv-muted">
-            <span>進場現價 (Entry)</span>
-            <span id="prev-entry" class="text-white font-bold">--</span>
-          </div>
-          <div class="flex justify-between text-tv-muted">
-            <span>做多 SL / TP 價位</span>
-            <span><b id="prev-long-sl" class="text-tv-down">--</b> / <b id="prev-long-tp" class="text-tv-up">--</b></span>
-          </div>
-          <div class="flex justify-between text-tv-muted">
-            <span>預期淨賺 (扣稅費)</span>
-            <span id="prev-reward" class="text-tv-up font-semibold">--</span>
-          </div>
-          <div class="flex justify-between text-tv-muted">
-            <span>預期淨虧 (含稅費)</span>
-            <span id="prev-risk" class="text-tv-down font-semibold">--</span>
-          </div>
-        </div>
-
-        <!-- Active Position Card (Visible when in a trade) -->
-        <div id="active-pos-card" class="hidden bg-tv-bg border border-tv-accent/60 rounded p-2.5 text-xs flex-col gap-1.5 font-mono tabular-nums">
-          <div class="flex justify-between items-center border-b border-tv-border pb-1">
-            <span id="act-dir" class="font-bold text-sm">--</span>
-            <span id="act-shares" class="text-tv-muted">--</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-tv-muted">進場價:</span>
-            <span id="act-entry" class="text-white font-bold">--</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-tv-muted">止盈 (TP):</span>
-            <span id="act-tp" class="text-tv-up font-bold">--</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-tv-muted">止損 (SL):</span>
-            <span id="act-sl" class="text-tv-down font-bold">--</span>
-          </div>
-          <div class="flex justify-between pt-1 border-t border-tv-border">
-            <span class="text-tv-muted">浮動淨損益:</span>
-            <span id="act-pnl" class="font-bold text-sm">--</span>
-          </div>
-        </div>
-
-        <!-- Order Action Buttons -->
-        <div id="entry-buttons" class="grid grid-cols-2 gap-2">
-          <button id="btn-long" class="py-3 rounded font-bold text-sm bg-tv-up hover:bg-red-500 text-white shadow-lg shadow-red-900/30 transition active:scale-95">
-            做多 (買進)
-          </button>
-          <button id="btn-short" class="py-3 rounded font-bold text-sm bg-tv-down hover:bg-teal-500 text-white shadow-lg shadow-teal-900/30 transition active:scale-95">
-            做空 (先賣)
-          </button>
-        </div>
-
-        <button id="btn-close" class="hidden w-full py-3 rounded font-bold text-sm bg-amber-500 hover:bg-amber-400 text-black shadow-lg transition active:scale-95">
-          市價平倉 (Close)
-        </button>
-      </div>
-
-      <!-- Disclaimer -->
-      <div class="text-[10px] text-tv-muted leading-relaxed border-t border-tv-border pt-2">
-        ⚠️ <b>訓練免責聲明：</b>本工具採用幾何布朗運動 (GBM) 模擬即時台股 1 分 K 線走勢與波動，專為訓練當沖紀律與風報比執行力而設計，不涉及真實報價或實際下單。
-      </div>
-    </aside>
-  </main>
-
-  <!-- Bottom: Trade History Table -->
-  <section class="bg-tv-panel border-t border-tv-border flex flex-col max-h-60 shrink-0">
-    <div class="px-3 py-2 border-b border-tv-border flex items-center justify-between">
-      <h3 class="text-xs font-bold text-white">歷史交易紀錄 (Trade History)</h3>
-      <span id="history-count" class="text-[10px] text-tv-muted font-mono">共 0 筆</span>
+    <div class="metrics">
+      <div class="metric"><div class="label">帳戶權益</div><div class="val" id="mEquity">1,000,000</div></div>
+      <div class="metric"><div class="label">未實現損益</div><div class="val" id="mUnrealized">0</div></div>
+      <div class="metric"><div class="label">已實現損益</div><div class="val" id="mRealized">0</div></div>
+      <div class="metric"><div class="label">勝率</div><div class="val" id="mWinRate">0%</div></div>
+      <div class="metric"><div class="label">交易次數</div><div class="val" id="mTrades">0</div></div>
     </div>
-    <div class="overflow-x-auto overflow-y-auto flex-1">
-      <table class="w-full text-left border-collapse text-xs font-mono tabular-nums whitespace-nowrap">
-        <thead class="bg-tv-bg text-tv-muted sticky top-0 text-[10px]">
+
+    <div style="margin-top:12px; overflow-x:auto;">
+      <div style="font-weight:700;font-size:13px;">交易紀錄</div>
+      <table>
+        <thead>
           <tr>
-            <th class="py-1.5 px-3 font-medium">#</th>
-            <th class="py-1.5 px-3 font-medium">標的</th>
-            <th class="py-1.5 px-3 font-medium">方向</th>
-            <th class="py-1.5 px-3 font-medium">股數</th>
-            <th class="py-1.5 px-3 font-medium">進場價</th>
-            <th class="py-1.5 px-3 font-medium">出場價</th>
-            <th class="py-1.5 px-3 font-medium">SL / TP</th>
-            <th class="py-1.5 px-3 font-medium">風報比</th>
-            <th class="py-1.5 px-3 font-medium">出場原因</th>
-            <th class="py-1.5 px-3 font-medium">稅費(元)</th>
-            <th class="py-1.5 px-3 font-medium text-right">淨損益(元)</th>
+            <th>標的</th><th>方向</th><th>股數</th><th>進場</th><th>出場</th>
+            <th>止損/止盈</th><th>淨損益(扣稅費)</th>
           </tr>
         </thead>
-        <tbody id="history-tbody" class="divide-y divide-tv-border/40 text-[11px]">
-          <tr>
-            <td colspan="11" class="py-6 text-center text-tv-muted font-sans">尚無交易紀錄，設定好風報比後即可進場練習。</td>
-          </tr>
-        </tbody>
+        <tbody id="historyBody"></tbody>
       </table>
     </div>
   </section>
 
-  <!-- Main Application Script -->
-  <script>
-    (() => {
-      // ============================================================
-      // 1. Ticker Definitions & App State
-      // ============================================================
-      const TICKERS = [
-        { code: '2330', name: '台積電', basePrice: 1050, volatility: 0.0028, decimals: 0 },
-        { code: '2317', name: '鴻海',   basePrice: 185,  volatility: 0.0036, decimals: 1 },
-        { code: '2454', name: '聯發科', basePrice: 1320, volatility: 0.0034, decimals: 0 },
-        { code: '2468', name: '華經',   basePrice: 42.5, volatility: 0.0052, decimals: 2 },
-        { code: '0050', name: '元大台灣50', basePrice: 192.5, volatility: 0.0020, decimals: 2 },
-      ];
-
-      const INITIAL_CAPITAL = 1_000_000;
-      const BROKER_FEE_RATE = 0.001425; // 台股法定手續費率 0.1425%
-      const MIN_FEE = 20;               // 最低手續費 20 元
-      const MAX_BARS = 140;             // 圖表保留最大 K 棒數
-      const VISIBLE_BARS = 75;          // 畫面預設顯示 K 棒數
-
-      const state = {
-        ticker: TICKERS[0],
-        candles: [],       // { open, high, low, close, volume }
-        currentPrice: 0,
-        prevDayClose: 0,
-        speed: 1,          // 0=paused, 1, 3, 5, 10
-        showMA5: true,
-        showMA20: true,
-
-        // Data Mode ('sim' | 'live')
-        dataMode: 'sim',
-        workerConfig: {
-          url: 'https://taiwan-stock-operate2.fung3388.workers.dev',
-          token: '',
-          source: 'fugle', // 'twse' | 'fugle'
-          pollSec: 5,
-        },
-        liveStatus: 'idle', // 'idle' | 'connecting' | 'connected' | 'error'
-        liveTickCount: 0,
-
-        // Sizing & R:R settings
-        sizingMode: 'risk', // 'risk' | 'shares'
-        riskAmount: 5000,
-        fixedShares: 1000,
-        slPct: 1.2,
-        rrRatio: 3,
-        feeDiscount: 2.8,   // 折
-        taxPct: 0.15,       // %
-
-        // Account
-        equity: INITIAL_CAPITAL,
-        realizedPnL: 0,
-        position: null,     // { dir: 'LONG'|'SHORT', entry, sl, tp, shares, rr, tickerCode, tickerName }
-        trades: [],         // array of completed trades
-        hoverIdx: -1,
-      };
-
-      let timerId = null;
-      let liveTimerId = null;
-      let tickCounter = 0;
-      const STORAGE_KEY = 'tw_daytrade_worker_cfg_v1';
-
-      // ============================================================
-      // 2. Utility Functions (Formatting, Fees, Toasts, Storage)
-      // ============================================================
-      function loadWorkerConfig() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            state.workerConfig = {
-              ...state.workerConfig,
-              ...parsed,
-              url: (parsed.url || state.workerConfig.url).trim().replace(/\/+$/, ''),
-            };
-          }
-        } catch (e) {
-          // Ignore storage read errors
-        }
-      }
-
-      function saveWorkerConfig() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.workerConfig));
-        } catch (e) {
-          // Ignore storage write errors
-        }
-      }
-
-      function formatPrice(p, ticker = state.ticker) {
-        if (p == null || isNaN(p)) return '--';
-        return Number(p).toFixed(ticker.decimals);
-      }
-
-      function formatMoney(n, withSign = false) {
-        const rounded = Math.round(n);
-        const sign = withSign && rounded > 0 ? '+' : '';
-        return sign + rounded.toLocaleString('zh-TW');
-      }
-
-      function calcTradeFees(entryPrice, exitPrice, shares) {
-        const discountMultiplier = state.feeDiscount / 10; // e.g., 2.8折 -> 0.28
-        const buyVal = entryPrice * shares;
-        const sellVal = exitPrice * shares;
-        const buyFee = Math.max(MIN_FEE, Math.floor(buyVal * BROKER_FEE_RATE * discountMultiplier));
-        const sellFee = Math.max(MIN_FEE, Math.floor(sellVal * BROKER_FEE_RATE * discountMultiplier));
-        const tax = Math.floor(sellVal * (state.taxPct / 100));
-        return { buyFee, sellFee, tax, totalFeeTax: buyFee + sellFee + tax };
-      }
-
-      function calcNetPnL(dir, entryPrice, exitPrice, shares) {
-        const gross = dir === 'LONG'
-          ? (exitPrice - entryPrice) * shares
-          : (entryPrice - exitPrice) * shares;
-        const fees = calcTradeFees(entryPrice, exitPrice, shares);
-        return { gross, ...fees, net: gross - fees.totalFeeTax };
-      }
-
-      function showToast(msg, type = 'info') {
-        const container = document.getElementById('toast-container');
-        const colors = {
-          info: 'bg-tv-panel border-tv-accent text-white',
-          win: 'bg-red-950/90 border-tv-up text-red-100',
-          loss: 'bg-teal-950/90 border-tv-down text-teal-100',
-          warn: 'bg-amber-950/90 border-amber-500 text-amber-100',
-        };
-        const el = document.createElement('div');
-        el.className = `toast-enter px-3.5 py-2 rounded border shadow-xl text-xs font-medium pointer-events-auto ${colors[type] || colors.info}`;
-        el.textContent = msg;
-        container.appendChild(el);
-        setTimeout(() => {
-          el.style.opacity = '0';
-          el.style.transition = 'opacity 0.25s ease';
-          setTimeout(() => el.remove(), 260);
-        }, 3000);
-      }
-
-      // ============================================================
-      // 3. Market Simulation Engine (GBM)
-      // ============================================================
-      function randomNormal() {
-        let u = 0, v = 0;
-        while (u === 0) u = Math.random();
-        while (v === 0) v = Math.random();
-        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-      }
-
-      function initTickerData(ticker) {
-        state.ticker = ticker;
-        state.candles = [];
-        let price = ticker.basePrice;
-        state.prevDayClose = price;
-        for (let i = 0; i < 60; i++) {
-          const open = price;
-          const change = price * ticker.volatility * randomNormal();
-          const close = Math.max(1, open + change);
-          const wickUp = Math.abs(price * ticker.volatility * randomNormal() * 0.6);
-          const wickDown = Math.abs(price * ticker.volatility * randomNormal() * 0.6);
-          const high = Math.max(open, close) + wickUp;
-          const low = Math.max(0.5, Math.min(open, close) - wickDown);
-          const volume = Math.floor(80 + Math.random() * 420);
-          state.candles.push({ open, high, low, close, volume });
-          price = close;
-        }
-        state.currentPrice = price;
-        tickCounter = 0;
-        const last = state.candles[state.candles.length - 1];
-        updateOHLCBar(last);
-        updateHeader();
-        updateOrderPreview();
-        drawChart();
-      }
-
-      function stepMarket(forceNewBar = false) {
-        if (state.dataMode !== 'sim') return;
-        const t = state.ticker;
-        let last = state.candles[state.candles.length - 1];
-        if (!last) {
-          initTickerData(t);
-          return;
-        }
-
-        if (forceNewBar || tickCounter >= 4) {
-          tickCounter = 0;
-          const open = last.close;
-          const stepVol = t.volatility * 0.8;
-          const close = Math.max(1, open * (1 + stepVol * randomNormal()));
-          const high = Math.max(open, close) * (1 + Math.abs(stepVol * randomNormal() * 0.5));
-          const low = Math.max(0.5, Math.min(open, close) * (1 - Math.abs(stepVol * randomNormal() * 0.5)));
-          const bar = { open, high, low, close, volume: Math.floor(50 + Math.random() * 250) };
-          state.candles.push(bar);
-          if (state.candles.length > MAX_BARS) state.candles.shift();
-          last = bar;
-        } else {
-          tickCounter++;
-          const delta = last.close * (t.volatility * 0.55) * randomNormal();
-          const nextPrice = Math.max(0.5, last.close + delta);
-          last.close = nextPrice;
-          if (nextPrice > last.high) last.high = nextPrice;
-          if (nextPrice < last.low) last.low = nextPrice;
-          last.volume += Math.floor(10 + Math.random() * 60);
-        }
-
-        state.currentPrice = last.close;
-        checkAutoSLTP(last);
-        updateOHLCBar(last);
-        updateHeader();
-        updateAccountMetrics();
-        updateOrderPreview();
-        drawChart();
-      }
-
-      // ============================================================
-      // 4. Order Execution & Auto Risk-Reward SL/TP
-      // ============================================================
-      function computeOrderPreview() {
-        const entry = state.currentPrice || state.ticker.basePrice;
-        const slPctDec = state.slPct / 100;
-        const tpPctDec = slPctDec * state.rrRatio;
-        let shares = state.fixedShares;
-        if (state.sizingMode === 'risk') {
-          const perShareRisk = Math.max(0.01, entry * slPctDec);
-          shares = Math.max(100, Math.floor(state.riskAmount / perShareRisk / 100) * 100);
-        }
-        const longSL = entry * (1 - slPctDec);
-        const longTP = entry * (1 + tpPctDec);
-        const winRes = calcNetPnL('LONG', entry, longTP, shares);
-        const lossRes = calcNetPnL('LONG', entry, longSL, shares);
-        return { entry, shares, longSL, longTP, tpPct: tpPctDec * 100, winNet: winRes.net, lossNet: lossRes.net };
-      }
-
-      function enterPosition(dir) {
-        if (state.position) {
-          showToast('目前已有部位，請先平倉後再進場。', 'warn');
-          return;
-        }
-        const prev = computeOrderPreview();
-        const slPctDec = state.slPct / 100;
-        const tpPctDec = slPctDec * state.rrRatio;
-        const entry = prev.entry;
-        const sl = dir === 'LONG' ? entry * (1 - slPctDec) : entry * (1 + slPctDec);
-        const tp = dir === 'LONG' ? entry * (1 + tpPctDec) : entry * (1 - tpPctDec);
-
-        state.position = {
-          dir,
-          entry,
-          sl,
-          tp,
-          shares: prev.shares,
-          rr: state.rrRatio,
-          tickerCode: state.ticker.code,
-          tickerName: state.ticker.name,
-        };
-        updatePositionUI();
-        drawChart();
-        showToast(
-          `已${dir === 'LONG' ? '做多' : '做空'} ${state.ticker.code} ${prev.shares.toLocaleString()}股 @ ${formatPrice(entry)} (SL: ${formatPrice(sl)} / TP: ${formatPrice(tp)})`,
-          'info'
-        );
-      }
-
-      function checkAutoSLTP(candle) {
-        if (!state.position) return;
-        const p = state.position;
-        if (p.dir === 'LONG') {
-          if (candle.low <= p.sl) {
-            closePosition(p.sl, '觸及止損 (SL)');
-          } else if (candle.high >= p.tp) {
-            closePosition(p.tp, '觸及止盈 (TP)');
-          }
-        } else {
-          if (candle.high >= p.sl) {
-            closePosition(p.sl, '觸及止損 (SL)');
-          } else if (candle.low <= p.tp) {
-            closePosition(p.tp, '觸及止盈 (TP)');
-          }
-        }
-      }
-
-      function closePosition(exitPrice, reason) {
-        if (!state.position) return;
-        const p = state.position;
-        const res = calcNetPnL(p.dir, p.entry, exitPrice, p.shares);
-        state.realizedPnL += res.net;
-        state.equity = INITIAL_CAPITAL + state.realizedPnL;
-
-        state.trades.unshift({
-          id: state.trades.length + 1,
-          ticker: `${p.tickerCode} ${p.tickerName}`,
-          dir: p.dir,
-          shares: p.shares,
-          entry: p.entry,
-          exit: exitPrice,
-          sl: p.sl,
-          tp: p.tp,
-          rr: p.rr,
-          reason,
-          fees: res.totalFeeTax,
-          net: res.net,
-        });
-
-        state.position = null;
-        updatePositionUI();
-        updateAccountMetrics();
-        renderHistory();
-        drawChart();
-        showToast(
-          `${reason}！淨損益: ${formatMoney(res.net, true)} 元`,
-          res.net >= 0 ? 'win' : 'loss'
-        );
-      }
-
-      function resetAccount() {
-        state.equity = INITIAL_CAPITAL;
-        state.realizedPnL = 0;
-        state.position = null;
-        state.trades = [];
-        updatePositionUI();
-        updateAccountMetrics();
-        renderHistory();
-        drawChart();
-        showToast('已重置帳戶權益為 1,000,000 元並清除交易紀錄。', 'info');
-      }
-
-      // ============================================================
-      // 5. UI Updaters (Header, Metrics, Order Panel, History)
-      // ============================================================
-      function updateHeader() {
-        const priceEl = document.getElementById('hdr-price');
-        const chgEl = document.getElementById('hdr-change');
-        const diff = state.currentPrice - state.prevDayClose;
-        const pct = state.prevDayClose > 0 ? (diff / state.prevDayClose) * 100 : 0;
-        priceEl.textContent = formatPrice(state.currentPrice);
-        const sign = diff > 0 ? '+' : '';
-        chgEl.textContent = `${sign}${formatPrice(diff)} (${sign}${pct.toFixed(2)}%)`;
-        const colorCls = diff > 0 ? 'text-tv-up' : diff < 0 ? 'text-tv-down' : 'text-tv-text';
-        priceEl.className = `font-mono text-lg font-bold tabular-nums ${colorCls}`;
-        chgEl.className = `font-mono text-xs font-semibold tabular-nums ${colorCls}`;
-      }
-
-      function updateOHLCBar(c) {
-        if (!c) return;
-        document.getElementById('lbl-open').textContent = formatPrice(c.open);
-        document.getElementById('lbl-high').textContent = formatPrice(c.high);
-        document.getElementById('lbl-low').textContent = formatPrice(c.low);
-        document.getElementById('lbl-close').textContent = formatPrice(c.close);
-        document.getElementById('lbl-vol').textContent = Math.round(c.volume).toLocaleString();
-      }
-
-      function updateOrderPreview() {
-        const prev = computeOrderPreview();
-        document.getElementById('lbl-lots').textContent = `${(state.fixedShares / 1000).toFixed(1)} 張`;
-        document.getElementById('lbl-tp-pct').textContent = `止盈: +${prev.tpPct.toFixed(2)}%`;
-        document.getElementById('prev-size').textContent = `${prev.shares.toLocaleString()}股 / ${formatMoney(prev.shares * prev.entry)}`;
-        document.getElementById('prev-entry').textContent = formatPrice(prev.entry);
-        document.getElementById('prev-long-sl').textContent = formatPrice(prev.longSL);
-        document.getElementById('prev-long-tp').textContent = formatPrice(prev.longTP);
-        document.getElementById('prev-reward').textContent = formatMoney(prev.winNet, true);
-        document.getElementById('prev-risk').textContent = formatMoney(prev.lossNet, true);
-      }
-
-      function updatePositionUI() {
-        const badge = document.getElementById('pos-status-badge');
-        const card = document.getElementById('active-pos-card');
-        const entryBtns = document.getElementById('entry-buttons');
-        const closeBtn = document.getElementById('btn-close');
-
-        if (!state.position) {
-          badge.textContent = '空手觀望中';
-          badge.className = 'text-[10px] px-2 py-0.5 rounded bg-tv-bg border border-tv-border text-tv-muted';
-          card.classList.add('hidden');
-          card.classList.remove('flex');
-          entryBtns.classList.remove('hidden');
-          closeBtn.classList.add('hidden');
-          return;
-        }
-
-        const p = state.position;
-        badge.textContent = p.dir === 'LONG' ? '多單持倉中' : '空單持倉中';
-        badge.className = p.dir === 'LONG'
-          ? 'text-[10px] px-2 py-0.5 rounded bg-red-950 border border-tv-up text-red-200'
-          : 'text-[10px] px-2 py-0.5 rounded bg-teal-950 border border-tv-down text-teal-200';
-        card.classList.remove('hidden');
-        card.classList.add('flex');
-        entryBtns.classList.add('hidden');
-        closeBtn.classList.remove('hidden');
-
-        document.getElementById('act-dir').textContent = p.dir === 'LONG' ? '做多 LONG' : '做空 SHORT';
-        document.getElementById('act-dir').className = `font-bold text-sm ${p.dir === 'LONG' ? 'text-tv-up' : 'text-tv-down'}`;
-        document.getElementById('act-shares').textContent = `${p.shares.toLocaleString()} 股`;
-        document.getElementById('act-entry').textContent = formatPrice(p.entry);
-        document.getElementById('act-tp').textContent = formatPrice(p.tp);
-        document.getElementById('act-sl').textContent = formatPrice(p.sl);
-      }
-
-      function updateAccountMetrics() {
-        let unrealized = 0;
-        if (state.position) {
-          const p = state.position;
-          unrealized = calcNetPnL(p.dir, p.entry, state.currentPrice, p.shares).net;
-          const actPnlEl = document.getElementById('act-pnl');
-          actPnlEl.textContent = `${formatMoney(unrealized, true)} 元`;
-          actPnlEl.className = `font-bold text-sm ${unrealized > 0 ? 'text-tv-up' : unrealized < 0 ? 'text-tv-down' : 'text-white'}`;
-        }
-
-        const totalEquity = state.equity + unrealized;
-        document.getElementById('stat-equity').textContent = formatMoney(totalEquity);
-
-        const uEl = document.getElementById('stat-unrealized');
-        uEl.textContent = formatMoney(unrealized, true);
-        uEl.className = `font-mono font-bold text-sm tabular-nums ${unrealized > 0 ? 'text-tv-up' : unrealized < 0 ? 'text-tv-down' : 'text-tv-muted'}`;
-
-        const rEl = document.getElementById('stat-realized');
-        rEl.textContent = formatMoney(state.realizedPnL, true);
-        rEl.className = `font-mono font-bold text-sm tabular-nums ${state.realizedPnL > 0 ? 'text-tv-up' : state.realizedPnL < 0 ? 'text-tv-down' : 'text-tv-muted'}`;
-
-        const total = state.trades.length;
-        const wins = state.trades.filter(t => t.net > 0);
-        const losses = state.trades.filter(t => t.net <= 0);
-        const winRate = total > 0 ? (wins.length / total) * 100 : 0;
-        const grossWin = wins.reduce((s, t) => s + t.net, 0);
-        const grossLoss = Math.abs(losses.reduce((s, t) => s + t.net, 0));
-        const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : (grossWin > 0 ? '∞' : '--');
-
-        document.getElementById('stat-winrate').textContent = `${winRate.toFixed(1)}%`;
-        document.getElementById('stat-pf').textContent = pf;
-        document.getElementById('stat-trades').textContent = `${total} (${wins.length}/${losses.length})`;
-      }
-
-      function renderHistory() {
-        const tbody = document.getElementById('history-tbody');
-        document.getElementById('history-count').textContent = `共 ${state.trades.length} 筆`;
-        if (state.trades.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="11" class="py-6 text-center text-tv-muted font-sans">尚無交易紀錄，設定好風報比後即可進場練習。</td></tr>';
-          return;
-        }
-        tbody.innerHTML = state.trades.map(t => `
-          <tr class="hover:bg-tv-hover/60 transition">
-            <td class="py-1.5 px-3 text-tv-muted">${t.id}</td>
-            <td class="py-1.5 px-3 text-white font-sans">${t.ticker}</td>
-            <td class="py-1.5 px-3 font-bold ${t.dir === 'LONG' ? 'text-tv-up' : 'text-tv-down'}">${t.dir === 'LONG' ? '做多' : '做空'}</td>
-            <td class="py-1.5 px-3">${t.shares.toLocaleString()}</td>
-            <td class="py-1.5 px-3">${formatPrice(t.entry)}</td>
-            <td class="py-1.5 px-3">${formatPrice(t.exit)}</td>
-            <td class="py-1.5 px-3 text-tv-muted">${formatPrice(t.sl)} / ${formatPrice(t.tp)}</td>
-            <td class="py-1.5 px-3">1:${t.rr}</td>
-            <td class="py-1.5 px-3 font-sans">${t.reason}</td>
-            <td class="py-1.5 px-3 text-tv-muted">${formatMoney(t.fees)}</td>
-            <td class="py-1.5 px-3 text-right font-bold ${t.net >= 0 ? 'text-tv-up' : 'text-tv-down'}">${formatMoney(t.net, true)}</td>
-          </tr>
-        `).join('');
-      }
-
-      // ============================================================
-      // 6. Responsive Canvas Candlestick Chart
-      // ============================================================
-      const canvas = document.getElementById('chart-canvas');
-      const ctx = canvas.getContext('2d');
-
-      function resizeCanvas() {
-        const container = document.getElementById('chart-container');
-        if (!container) return;
-        const dpr = window.devicePixelRatio || 1;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        canvas.width = Math.max(1, Math.floor(w * dpr));
-        canvas.height = Math.max(1, Math.floor(h * dpr));
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawChart();
-      }
-
-      function drawMA(data, startIdx, period, color, xOf, yOf) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        let started = false;
-        for (let i = 0; i < VISIBLE_BARS && startIdx + i < data.length; i++) {
-          const idx = startIdx + i;
-          if (idx < period - 1) continue;
-          let sum = 0;
-          for (let j = idx - period + 1; j <= idx; j++) sum += data[j].close;
-          const ma = sum / period;
-          const x = xOf(i);
-          const y = yOf(ma);
-          if (!started) {
-            ctx.moveTo(x, y);
-            started = true;
-          } else {
-            ctx.lineTo(x, y);
-          }
-        }
-        ctx.stroke();
-      }
-
-      function drawHLine(y, price, color, label, width, rightPad, dashed = true) {
-        ctx.save();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.2;
-        if (dashed) ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width - rightPad, y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Price tag on right axis
-        ctx.fillStyle = color;
-        ctx.fillRect(width - rightPad + 2, y - 9, rightPad - 4, 18);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 10px "JetBrains Mono", monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(formatPrice(price), width - rightPad + 6, y);
-
-        if (label) {
-          ctx.fillStyle = color;
-          ctx.font = 'bold 10px "Noto Sans TC", sans-serif';
-          ctx.textAlign = 'left';
-          ctx.fillText(label, 8, y - 7);
-        }
-        ctx.restore();
-      }
-
-      function drawChart() {
-        const container = document.getElementById('chart-container');
-        if (!container) return;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        if (w <= 0 || h <= 0) return;
-
-        ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = '#0b0e14';
-        ctx.fillRect(0, 0, w, h);
-
-        const data = state.candles;
-        if (!data.length) return;
-
-        const rightPad = 68;
-        const topPad = 18;
-        const bottomPad = 24;
-        const chartW = w - rightPad;
-        const chartH = h - topPad - bottomPad;
-        const priceH = chartH * 0.78;
-        const volTop = topPad + priceH + 8;
-        const volH = chartH * 0.22 - 8;
-
-        const startIdx = Math.max(0, data.length - VISIBLE_BARS);
-        const visible = data.slice(startIdx);
-
-        let minP = Infinity;
-        let maxP = -Infinity;
-        let maxV = 1;
-        for (const c of visible) {
-          if (c.low < minP) minP = c.low;
-          if (c.high > maxP) maxP = c.high;
-          if (c.volume > maxV) maxV = c.volume;
-        }
-        if (state.position) {
-          minP = Math.min(minP, state.position.sl, state.position.tp, state.position.entry);
-          maxP = Math.max(maxP, state.position.sl, state.position.tp, state.position.entry);
-        }
-        const padP = (maxP - minP) * 0.08 || maxP * 0.01 || 1;
-        minP -= padP;
-        maxP += padP;
-
-        const yOf = (p) => topPad + ((maxP - p) / (maxP - minP)) * priceH;
-        const stepX = chartW / Math.max(VISIBLE_BARS, visible.length);
-        const xOf = (i) => i * stepX + stepX / 2;
-        const barW = Math.max(2, stepX * 0.62);
-
-        // Horizontal grid lines
-        ctx.strokeStyle = '#1b1f2a';
-        ctx.lineWidth = 1;
-        ctx.font = '10px "JetBrains Mono", monospace';
-        ctx.fillStyle = '#787b86';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        for (let i = 0; i <= 4; i++) {
-          const p = minP + ((maxP - minP) * i) / 4;
-          const y = yOf(p);
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(chartW, y);
-          ctx.stroke();
-          ctx.fillText(formatPrice(p), chartW + 6, y);
-        }
-
-        // Candles & Volume
-        for (let i = 0; i < visible.length; i++) {
-          const c = visible[i];
-          const x = xOf(i);
-          const isUp = c.close >= c.open;
-          const color = isUp ? '#ef5350' : '#26a69a';
-
-          // Wick
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(x, yOf(c.high));
-          ctx.lineTo(x, yOf(c.low));
-          ctx.stroke();
-
-          // Body
-          const yOpen = yOf(c.open);
-          const yClose = yOf(c.close);
-          const bodyTop = Math.min(yOpen, yClose);
-          const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
-          ctx.fillStyle = color;
-          ctx.fillRect(x - barW / 2, bodyTop, barW, bodyH);
-
-          // Volume bar
-          const vh = (c.volume / maxV) * volH;
-          ctx.fillStyle = isUp ? 'rgba(239, 83, 80, 0.35)' : 'rgba(38, 166, 154, 0.35)';
-          ctx.fillRect(x - barW / 2, volTop + volH - vh, barW, vh);
-        }
-
-        // Moving Averages
-        if (state.showMA5) drawMA(data, startIdx, 5, '#f59e0b', xOf, yOf);
-        if (state.showMA20) drawMA(data, startIdx, 20, '#3b82f6', xOf, yOf);
-
-        // Current price line
-        const curColor = state.currentPrice >= state.prevDayClose ? '#ef5350' : '#26a69a';
-        drawHLine(yOf(state.currentPrice), state.currentPrice, curColor, '', w, rightPad, true);
-
-        // Position lines (Entry / SL / TP)
-        if (state.position) {
-          const p = state.position;
-          drawHLine(yOf(p.entry), p.entry, '#2962ff', `進場 (${p.dir === 'LONG' ? '多' : '空'})`, w, rightPad, false);
-          drawHLine(yOf(p.tp), p.tp, '#26a69a', `止盈 TP (+${p.rr}R)`, w, rightPad, true);
-          drawHLine(yOf(p.sl), p.sl, '#ef5350', '止損 SL (-1R)', w, rightPad, true);
-        }
-      }
-
-      // ============================================================
-      // 7. Cloudflare Worker Live Market Integration
-      // ============================================================
-      function setLiveBadge(status, text) {
-        state.liveStatus = status;
-        const badge = document.getElementById('live-status-badge');
-        const dot = document.getElementById('live-status-dot');
-        if (state.dataMode !== 'live') {
-          badge.classList.add('hidden');
-          dot.classList.add('hidden');
-          return;
-        }
-        badge.classList.remove('hidden');
-        dot.classList.remove('hidden');
-
-        if (status === 'connected') {
-          badge.textContent = text || '已連線';
-          badge.className = 'text-[10px] px-2 py-1 rounded border font-medium bg-emerald-950/80 border-emerald-500/60 text-emerald-300';
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        } else if (status === 'connecting') {
-          badge.textContent = text || '連線中...';
-          badge.className = 'text-[10px] px-2 py-1 rounded border font-medium bg-amber-950/80 border-amber-500/60 text-amber-300';
-          dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        } else if (status === 'error') {
-          badge.textContent = text || '連線錯誤';
-          badge.className = 'text-[10px] px-2 py-1 rounded border font-medium bg-red-950/80 border-red-500/60 text-red-300';
-          dot.className = 'w-2 h-2 rounded-full bg-red-500';
-        }
-      }
-
-      function parseLiveQuotePrice(json) {
-        if (!json || typeof json !== 'object') return null;
-        // Support common TWSE / Fugle / custom worker JSON shapes
-        const candidates = [
-          json.price,
-          json.lastPrice,
-          json.closePrice,
-          json.tradePrice,
-          json.z,
-          json.lastTrade?.price,
-          json.data?.lastTrade?.price,
-          json.data?.lastPrice,
-          json.data?.closePrice,
-          json.data?.price,
-          json.quote?.lastPrice,
-          json.quote?.closePrice,
-          json.quote?.lastTrade?.price,
-          json.msgArray?.[0]?.z,
-          json.msgArray?.[0]?.y,
-        ];
-        for (const v of candidates) {
-          const num = parseFloat(v);
-          if (!isNaN(num) && num > 0) return num;
-        }
-        return null;
-      }
-
-      function parseLivePrevClose(json) {
-        const candidates = [
-          json.previousClose,
-          json.prevClose,
-          json.referencePrice,
-          json.y,
-          json.data?.previousClose,
-          json.data?.referencePrice,
-          json.quote?.previousClose,
-          json.msgArray?.[0]?.y,
-        ];
-        for (const v of candidates) {
-          const num = parseFloat(v);
-          if (!isNaN(num) && num > 0) return num;
-        }
-        return null;
-      }
-
-      async function fetchLiveQuote() {
-        if (state.dataMode !== 'live') return;
-        const baseUrl = (state.workerConfig.url || '').trim().replace(/\/+$/, '');
-        const banner = document.getElementById('live-error-banner');
-        const bannerText = document.getElementById('live-error-text');
-
-        if (!baseUrl) {
-          setLiveBadge('error', '未設定網址');
-          bannerText.textContent = '尚未設定 Cloudflare Worker 網址，請點擊「Worker 設定」填寫後再啟用即時行情。';
-          banner.classList.remove('hidden');
-          return;
-        }
-
-        const sym = state.ticker.code;
-        const query = state.workerConfig.source === 'twse'
-          ? `/quote?symbol=${encodeURIComponent(sym)}&src=twse`
-          : `/quote?symbol=${encodeURIComponent(sym)}`;
-        const url = new URL(baseUrl + query);
-        const headers = {};
-        if (state.workerConfig.token) {
-          headers['Authorization'] = `Bearer ${state.workerConfig.token}`;
-          url.searchParams.set('token', state.workerConfig.token);
-        }
-
-        try {
-          if (state.liveStatus !== 'connected') setLiveBadge('connecting', '連線中...');
-          const res = await fetch(url.toString(), { method: 'GET', headers });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const json = await res.json();
-          const price = parseLiveQuotePrice(json);
-          if (!price) throw new Error('無法解析報價欄位 (price / lastPrice / z)');
-
-          const prevClose = parseLivePrevClose(json);
-          if (prevClose) state.prevDayClose = prevClose;
-
-          // Update candle chart with real price
-          const last = state.candles[state.candles.length - 1];
-          if (!last || state.liveTickCount >= Math.max(1, Math.round(60 / state.workerConfig.pollSec))) {
-            state.liveTickCount = 0;
-            const bar = {
-              open: last ? last.close : price,
-              high: price,
-              low: price,
-              close: price,
-              volume: Math.floor(10 + Math.random() * 40),
-            };
-            state.candles.push(bar);
-            if (state.candles.length > MAX_BARS) state.candles.shift();
-          } else {
-            state.liveTickCount++;
-            last.close = price;
-            if (price > last.high) last.high = price;
-            if (price < last.low) last.low = price;
-            last.volume += 10;
-          }
-
-          state.currentPrice = price;
-          const activeCandle = state.candles[state.candles.length - 1];
-          checkAutoSLTP(activeCandle);
-
-          banner.classList.add('hidden');
-          const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-          setLiveBadge('connected', `已連線 ${nowStr}`);
-          document.getElementById('hdr-source-label').textContent =
-            state.workerConfig.source === 'twse' ? 'Worker 即時行情 (TWSE)' : 'Worker 即時行情 (Fugle)';
-
-          updateOHLCBar(activeCandle);
-          updateHeader();
-          updateAccountMetrics();
-          updateOrderPreview();
-          drawChart();
-        } catch (err) {
-          setLiveBadge('error', '連線錯誤');
-          bannerText.textContent = `即時行情連線失敗 (${err.message})。若為本機 file:/// 開啟可能受 CORS 限制，建議部署至 GitHub Pages 或切回模擬模式。`;
-          banner.classList.remove('hidden');
-        }
-      }
-
-      function switchDataMode(mode) {
-        if (state.position) {
-          showToast('切換資料模式前請先平倉目前部位。', 'warn');
-          return;
-        }
-        state.dataMode = mode;
-        const btnSim = document.getElementById('btn-mode-sim');
-        const btnLive = document.getElementById('btn-mode-live');
-        const speedControls = document.getElementById('speed-controls');
-        const nextBarBtn = document.getElementById('btn-next-bar');
-        const banner = document.getElementById('live-error-banner');
-
-        if (liveTimerId) {
-          clearInterval(liveTimerId);
-          liveTimerId = null;
-        }
-
-        if (mode === 'sim') {
-          btnSim.className = 'px-2.5 py-1 rounded font-semibold bg-tv-accent text-white transition';
-          btnLive.className = 'px-2.5 py-1 rounded font-semibold text-tv-muted hover:text-white transition';
-          speedControls.classList.remove('hidden');
-          nextBarBtn.classList.remove('hidden');
-          banner.classList.add('hidden');
-          document.getElementById('hdr-source-label').textContent = '模擬即時 1 分 K 線 (GBM)';
-          setLiveBadge('idle');
-          restartTimer();
-          showToast('已切換至「模擬練習」模式。', 'info');
-        } else {
-          btnLive.className = 'px-2.5 py-1 rounded font-semibold bg-emerald-600 text-white transition';
-          btnSim.className = 'px-2.5 py-1 rounded font-semibold text-tv-muted hover:text-white transition';
-          speedControls.classList.add('hidden');
-          nextBarBtn.classList.add('hidden');
-          if (timerId) {
-            clearInterval(timerId);
-            timerId = null;
-          }
-          state.liveTickCount = 0;
-          fetchLiveQuote();
-          const ms = Math.max(2000, (Number(state.workerConfig.pollSec) || 5) * 1000);
-          liveTimerId = setInterval(fetchLiveQuote, ms);
-          showToast('已切換至「即時行情 (Worker)」模式。', 'info');
-        }
-      }
-
-      function openWorkerModal() {
-        document.getElementById('cfg-worker-url').value = state.workerConfig.url || '';
-        document.getElementById('cfg-worker-token').value = state.workerConfig.token || '';
-        document.getElementById('cfg-worker-source').value = state.workerConfig.source || 'twse';
-        document.getElementById('cfg-poll-sec').value = state.workerConfig.pollSec || 5;
-        document.getElementById('worker-modal').classList.remove('hidden');
-      }
-
-      function closeWorkerModal() {
-        document.getElementById('worker-modal').classList.add('hidden');
-      }
-
-      // ============================================================
-      // 8. Timer & Event Listeners
-      // ============================================================
-      function restartTimer() {
-        if (timerId) clearInterval(timerId);
-        if (state.dataMode !== 'sim' || state.speed <= 0) return;
-        const intervalMs = Math.max(80, Math.round(900 / state.speed));
-        timerId = setInterval(() => stepMarket(false), intervalMs);
-      }
-
-      function initEvents() {
-        // Populate tickers
-        const tickerSelect = document.getElementById('ticker-select');
-        tickerSelect.innerHTML = '';
-        TICKERS.forEach((t, idx) => {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          opt.textContent = `${t.code} ${t.name}`;
-          tickerSelect.appendChild(opt);
-        });
-        tickerSelect.addEventListener('change', (e) => {
-          if (state.position) {
-            showToast('切換標的前請先平倉目前部位。', 'warn');
-            e.target.value = TICKERS.indexOf(state.ticker);
-            return;
-          }
-          initTickerData(TICKERS[Number(e.target.value)]);
-          if (state.dataMode === 'live') fetchLiveQuote();
-        });
-
-        // Custom ticker input (click or Enter key)
-        const applyCustomTicker = () => {
-          if (state.position) {
-            showToast('切換標的前請先平倉目前部位。', 'warn');
-            return;
-          }
-          const code = document.getElementById('custom-ticker-input').value.trim().toUpperCase();
-          if (!/^\d{4,6}[A-Z]?$/.test(code)) {
-            showToast('請輸入有效的台股代號 (例如 2330 或 00878)。', 'warn');
-            return;
-          }
-          const customTicker = {
-            code,
-            name: '自訂標的',
-            basePrice: state.currentPrice > 0 ? state.currentPrice : 100,
-            volatility: 0.0035,
-            decimals: 2,
-          };
-          initTickerData(customTicker);
-          showToast(`已切換至自訂標的：${code}`, 'info');
-          if (state.dataMode === 'live') fetchLiveQuote();
-        };
-        document.getElementById('btn-custom-ticker').addEventListener('click', applyCustomTicker);
-        document.getElementById('custom-ticker-input').addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') applyCustomTicker();
-        });
-        tickerSelect.addEventListener('change', (e) => {
-          if (state.position) {
-            showToast('切換標的前請先平倉目前部位。', 'warn');
-            e.target.value = TICKERS.indexOf(state.ticker);
-            return;
-          }
-          initTickerData(TICKERS[Number(e.target.value)]);
-          if (state.dataMode === 'live') fetchLiveQuote();
-        });
-
-        // Custom ticker input
-        document.getElementById('btn-custom-ticker').addEventListener('click', () => {
-          if (state.position) {
-            showToast('切換標的前請先平倉目前部位。', 'warn');
-            return;
-          }
-          const code = document.getElementById('custom-ticker-input').value.trim().toUpperCase();
-          if (!/^\d{4,6}[A-Z]?$/.test(code)) {
-            showToast('請輸入有效的台股代號 (例如 2330 或 00878)。', 'warn');
-            return;
-          }
-          const customTicker = {
-            code,
-            name: '自訂標的',
-            basePrice: state.currentPrice > 0 ? state.currentPrice : 100,
-            volatility: 0.0035,
-            decimals: 2,
-          };
-          initTickerData(customTicker);
-          showToast(`已切換至自訂標的：${code}`, 'info');
-          if (state.dataMode === 'live') fetchLiveQuote();
-        });
-
-        // Mode toggles & Worker modal
-        document.getElementById('btn-mode-sim').addEventListener('click', () => switchDataMode('sim'));
-        document.getElementById('btn-mode-live').addEventListener('click', () => switchDataMode('live'));
-        document.getElementById('btn-open-worker').addEventListener('click', openWorkerModal);
-        document.getElementById('btn-banner-settings').addEventListener('click', openWorkerModal);
-        document.getElementById('btn-banner-fallback').addEventListener('click', () => switchDataMode('sim'));
-        document.getElementById('btn-close-modal').addEventListener('click', closeWorkerModal);
-        document.getElementById('btn-cancel-modal').addEventListener('click', closeWorkerModal);
-        document.getElementById('btn-save-worker').addEventListener('click', () => {
-          state.workerConfig.url = document.getElementById('cfg-worker-url').value.trim().replace(/\/+$/, '');
-          state.workerConfig.token = document.getElementById('cfg-worker-token').value.trim();
-          state.workerConfig.source = document.getElementById('cfg-worker-source').value;
-          state.workerConfig.pollSec = Math.max(2, Math.min(60, Number(document.getElementById('cfg-poll-sec').value) || 5));
-          saveWorkerConfig();
-          closeWorkerModal();
-          showToast('已儲存 Cloudflare Worker 設定至本機。', 'info');
-          if (state.dataMode === 'live') switchDataMode('live');
-        });
-
-        // MA toggles
-        document.getElementById('btn-ma5').addEventListener('click', (e) => {
-          state.showMA5 = !state.showMA5;
-          e.currentTarget.classList.toggle('opacity-40', !state.showMA5);
-          drawChart();
-        });
-        document.getElementById('btn-ma20').addEventListener('click', (e) => {
-          state.showMA20 = !state.showMA20;
-          e.currentTarget.classList.toggle('opacity-40', !state.showMA20);
-          drawChart();
-        });
-
-        // Speed buttons
-        document.querySelectorAll('.speed-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            state.speed = Number(btn.dataset.speed);
-            document.querySelectorAll('.speed-btn').forEach(b => {
-              b.className = 'speed-btn px-2 py-1 rounded font-medium text-tv-muted hover:text-white hover:bg-tv-hover transition';
-            });
-            btn.className = 'speed-btn px-2 py-1 rounded font-medium bg-tv-accent text-white transition';
-            restartTimer();
-          });
-        });
-
-        // Next Bar
-        document.getElementById('btn-next-bar').addEventListener('click', () => stepMarket(true));
-
-        // Reset Account
-        document.getElementById('btn-reset').addEventListener('click', resetAccount);
-
-        // Sizing mode
-        const btnRisk = document.getElementById('mode-risk');
-        const btnShares = document.getElementById('mode-shares');
-        const boxRisk = document.getElementById('box-risk-amount');
-        const boxShares = document.getElementById('box-fixed-shares');
-
-        btnRisk.addEventListener('click', () => {
-          state.sizingMode = 'risk';
-          btnRisk.className = 'py-1.5 rounded font-semibold bg-tv-accent text-white transition';
-          btnShares.className = 'py-1.5 rounded font-semibold text-tv-muted hover:text-white transition';
-          boxRisk.classList.remove('hidden');
-          boxRisk.classList.add('flex');
-          boxShares.classList.add('hidden');
-          boxShares.classList.remove('flex');
-          updateOrderPreview();
-        });
-        btnShares.addEventListener('click', () => {
-          state.sizingMode = 'shares';
-          btnShares.className = 'py-1.5 rounded font-semibold bg-tv-accent text-white transition';
-          btnRisk.className = 'py-1.5 rounded font-semibold text-tv-muted hover:text-white transition';
-          boxShares.classList.remove('hidden');
-          boxShares.classList.add('flex');
-          boxRisk.classList.add('hidden');
-          boxRisk.classList.remove('flex');
-          updateOrderPreview();
-        });
-
-        // Inputs
-        document.getElementById('input-risk-amt').addEventListener('input', (e) => {
-          state.riskAmount = Math.max(500, Number(e.target.value) || 5000);
-          updateOrderPreview();
-        });
-        document.getElementById('input-shares').addEventListener('input', (e) => {
-          state.fixedShares = Math.max(100, Number(e.target.value) || 1000);
-          updateOrderPreview();
-        });
-        document.getElementById('input-sl-pct').addEventListener('input', (e) => {
-          state.slPct = Math.max(0.2, Math.min(10, Number(e.target.value) || 1.2));
-          updateOrderPreview();
-        });
-        document.getElementById('input-discount').addEventListener('input', (e) => {
-          state.feeDiscount = Math.max(1, Math.min(10, Number(e.target.value) || 2.8));
-          updateOrderPreview();
-        });
-        document.getElementById('input-tax').addEventListener('input', (e) => {
-          state.taxPct = Math.max(0, Math.min(1, Number(e.target.value) || 0.15));
-          updateOrderPreview();
-        });
-
-        // R:R buttons
-        document.querySelectorAll('.rr-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            state.rrRatio = Number(btn.dataset.rr);
-            document.querySelectorAll('.rr-btn').forEach(b => {
-              b.className = 'rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-border bg-tv-bg text-tv-muted hover:text-white transition';
-            });
-            btn.className = 'rr-btn py-1.5 rounded text-xs font-mono font-semibold border border-tv-accent bg-tv-accent/20 text-white transition';
-            updateOrderPreview();
-          });
-        });
-
-        // Order execution buttons
-        document.getElementById('btn-long').addEventListener('click', () => enterPosition('LONG'));
-        document.getElementById('btn-short').addEventListener('click', () => enterPosition('SHORT'));
-        document.getElementById('btn-close').addEventListener('click', () => closePosition(state.currentPrice, '市價平倉'));
-
-        // Window resize
-        window.addEventListener('resize', resizeCanvas);
-      }
-
-      // Boot on window load
-      window.onload = function () {
-        loadWorkerConfig();
-        initEvents();
-        resizeCanvas();
-        initTickerData(TICKERS[0]);
-        updatePositionUI();
-        updateAccountMetrics();
-        restartTimer();
-      };
-    })();
-  </script>
+  <aside class="card">
+    <div style="font-weight:700;margin-bottom:10px;">風報比下單面板</div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label>倉位方式</label>
+        <select id="sizeMode">
+          <option value="risk">依最大風險金額</option>
+          <option value="shares">固定股數</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="sizeLabel">風險金額 (元)</label>
+        <input id="sizeValue" type="number" value="5000" min="100" step="100" />
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label>止損幅度 (%)</label>
+        <input id="slPct" type="number" value="1.2" min="0.1" step="0.1" />
+      </div>
+      <div class="field">
+        <label>風報比 (1 : X)</label>
+        <select id="rrRatio">
+          <option value="1">1 : 1</option>
+          <option value="1.5">1 : 1.5</option>
+          <option value="2">1 : 2</option>
+          <option value="3" selected>1 : 3</option>
+          <option value="4">1 : 4</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label>手續費折數 (如 2.8)</label>
+        <input id="feeDiscount" type="number" value="2.8" min="0.5" max="10" step="0.1" />
+      </div>
+      <div class="field">
+        <label>當沖證交稅 (%)</label>
+        <input id="taxPct" type="number" value="0.15" min="0" step="0.01" />
+      </div>
+    </div>
+
+    <div class="preview-box" id="orderPreview">等待報價載入...</div>
+
+    <div class="grid-2" style="margin-top:8px;">
+      <button class="btn-long" id="btnLong">做多進場</button>
+      <button class="btn-short" id="btnShort">做空進場</button>
+    </div>
+    <button class="btn-close" id="btnClosePos" style="width:100%;margin-top:8px;" disabled>市價平倉</button>
+
+    <div class="preview-box" id="posBox" style="margin-top:12px;">目前無持倉</div>
+  </aside>
+</main>
+
+<!-- Worker 設定視窗 -->
+<div class="modal-bg" id="settingsModal">
+  <div class="modal">
+    <div style="font-weight:700;margin-bottom:10px;">Cloudflare Worker 設定</div>
+    <div class="field">
+      <label>Worker 網址（勿加結尾斜線）</label>
+      <input id="cfgUrl" type="text" placeholder="https://taiwan-stock-operate2.fung3388.workers.dev" />
+    </div>
+    <div class="field">
+      <label>ACCESS_TOKEN（選填，沒設可留空）</label>
+      <input id="cfgToken" type="password" placeholder="留空表示不送出驗證" />
+    </div>
+    <div class="field">
+      <label>輪詢間隔 (秒)</label>
+      <input id="cfgInterval" type="number" value="5" min="2" max="60" />
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button id="btnCloseSettings">取消</button>
+      <button class="btn-primary" id="btnSaveSettings">儲存並重連</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_WORKER = "https://taiwan-stock-operate2.fung3388.workers.dev";
+const PRESET_TICKERS = [
+  { code: "2330", name: "台積電", base: 1080 },
+  { code: "2317", name: "鴻海", base: 205 },
+  { code: "2454", name: "聯發科", base: 1380 },
+  { code: "2468", name: "華經", base: 45 },
+  { code: "0050", name: "元大台灣50", base: 195 },
+  { code: "2603", name: "長榮", base: 215 },
+  { code: "00930", name: "永豐ESG低碳高息", base: 19.5 }
+];
+
+let workerCfg = JSON.parse(localStorage.getItem("tw_dt_worker_cfg") || "null") || {
+  url: DEFAULT_WORKER,
+  token: "",
+  intervalSec: 5
+};
+
+let state = {
+  symbol: "2330",
+  symbolName: "台積電",
+  mode: "live",       // live | sim
+  source: "fugle",    // fugle | twse
+  speed: 1,
+  bars: [],
+  curPrice: 1080,
+  equity: 1000000,
+  realized: 0,
+  position: null,
+  history: [],
+  simTimer: null,
+  liveTimer: null
+};
+
+const $ = (id) => document.getElementById(id);
+
+function setStatus(text, type) {
+  const b = $("statusBadge");
+  b.textContent = text;
+  b.className = "badge " + (type || "");
+}
+
+function showBanner(msg) {
+  $("bannerText").textContent = msg;
+  $("banner").style.display = "flex";
+}
+function hideBanner() {
+  $("banner").style.display = "none";
+}
+
+function initTickers() {
+  const sel = $("tickerSelect");
+  sel.innerHTML = "";
+  PRESET_TICKERS.forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.code;
+    opt.textContent = `${t.code} ${t.name}`;
+    sel.appendChild(opt);
+  });
+  sel.value = state.symbol;
+}
+
+function seedBars(basePrice) {
+  state.bars = [];
+  let p = basePrice;
+  for (let i = 0; i < 45; i++) {
+    const open = p;
+    const chg = (Math.random() - 0.495) * p * 0.004;
+    const close = +(open + chg).toFixed(2);
+    const high = +(Math.max(open, close) + Math.random() * p * 0.002).toFixed(2);
+    const low = +(Math.min(open, close) - Math.random() * p * 0.002).toFixed(2);
+    const vol = Math.floor(50 + Math.random() * 250);
+    state.bars.push({ open, high, low, close, vol });
+    p = close;
+  }
+  state.curPrice = state.bars[state.bars.length - 1].close;
+}
+
+function selectSymbol(code) {
+  code = String(code || "").trim().toUpperCase();
+  if (!code) return;
+  const preset = PRESET_TICKERS.find(t => t.code === code);
+  state.symbol = code;
+  state.symbolName = preset ? preset.name : "自訂";
+  if ($("tickerSelect").querySelector(`option[value="${code}"]`)) {
+    $("tickerSelect").value = code;
+  }
+  seedBars(preset ? preset.base : 100);
+  if (state.mode === "live") {
+    fetchLiveQuote();
+  }
+  renderAll();
+}
+
+function parseQuotePrice(json) {
+  const candidates = [
+    json?.price,
+    json?.lastPrice,
+    json?.closePrice,
+    json?.tradePrice,
+    json?.lastTrade?.price,
+    json?.data?.price,
+    json?.data?.lastPrice,
+    json?.data?.lastTrade?.price,
+    json?.msgArray?.[0]?.z
+  ];
+  for (const c of candidates) {
+    const n = Number(c);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
+async function fetchLiveQuote() {
+  if (state.mode !== "live") return;
+  const baseUrl = (workerCfg.url || DEFAULT_WORKER).replace(/\/+$/, "");
+  const endpoint = state.source === "twse"
+    ? `${baseUrl}/quote?symbol=${encodeURIComponent(state.symbol)}&src=twse`
+    : `${baseUrl}/quote?symbol=${encodeURIComponent(state.symbol)}`;
+
+  setStatus("連線中...", "");
+  try {
+    const headers = {};
+    if (workerCfg.token) headers["Authorization"] = `Bearer ${workerCfg.token}`;
+    const res = await fetch(endpoint, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const price = parseQuotePrice(data);
+    if (!price) {
+      throw new Error("無法解析報價欄位（非盤中或欄位不同）");
+    }
+    hideBanner();
+    setStatus(`已連線 (${state.source.toUpperCase()})`, "ok");
+
+    // 更新最新 K 棒
+    const last = state.bars[state.bars.length - 1];
+    state.curPrice = price;
+    if (last && Math.abs(last.close - price) / price < 0.15) {
+      last.close = price;
+      last.high = Math.max(last.high, price);
+      last.low = Math.min(last.low, price);
+      last.vol += 1;
+    } else {
+      seedBars(price);
+    }
+    checkAutoSLTP(price, price);
+    renderAll();
+  } catch (err) {
+    setStatus("連線錯誤", "err");
+    showBanner(`無法取得即時報價：${err.message}（若在預覽視窗出現 Failed to fetch，請上傳至 GitHub Pages 再開啟）`);
+  }
+}
+
+function stepSimBar() {
+  const last = state.bars[state.bars.length - 1];
+  const open = last ? last.close : state.curPrice;
+  const chg = (Math.random() - 0.495) * open * 0.0055;
+  const close = Math.max(1, +(open + chg).toFixed(2));
+  const high = +(Math.max(open, close) + Math.random() * open * 0.003).toFixed(2);
+  const low = Math.max(1, +(Math.min(open, close) - Math.random() * open * 0.003).toFixed(2));
+  const vol = Math.floor(80 + Math.random() * 320);
+  state.bars.push({ open, high, low, close, vol });
+  if (state.bars.length > 90) state.bars.shift();
+  state.curPrice = close;
+  checkAutoSLTP(high, low);
+  renderAll();
+}
+
+function calcCosts(entry, exit, shares) {
+  const discount = (Number($("feeDiscount").value) || 2.8) / 10;
+  const taxRate = (Number($("taxPct").value) || 0.15) / 100;
+  const buyFee = Math.max(20, Math.round(entry * shares * 0.001425 * discount));
+  const sellFee = Math.max(20, Math.round(exit * shares * 0.001425 * discount));
+  const tax = Math.round(exit * shares * taxRate);
+  return buyFee + sellFee + tax;
+}
+
+function getOrderPlan() {
+  const p = state.curPrice || 0;
+  const slPct = (Number($("slPct").value) || 1.2) / 100;
+  const rr = Number($("rrRatio").value) || 3;
+  const sizeMode = $("sizeMode").value;
+  const sizeVal = Number($("sizeValue").value) || 0;
+
+  let shares = 1000;
+  if (p > 0) {
+    if (sizeMode === "risk") {
+      const riskPerShare = Math.max(0.01, p * slPct);
+      shares = Math.max(1000, Math.floor(sizeVal / riskPerShare / 1000) * 1000);
+    } else {
+      shares = Math.max(1000, Math.floor(sizeVal / 1000) * 1000);
+    }
+  }
+  return { p, slPct, rr, shares };
+}
+
+function enterPosition(side) {
+  if (state.position) return alert("已有持倉，請先平倉。");
+  const { p, slPct, rr, shares } = getOrderPlan();
+  if (!p) return;
+  const sl = side === "long" ? +(p * (1 - slPct)).toFixed(2) : +(p * (1 + slPct)).toFixed(2);
+  const tp = side === "long" ? +(p * (1 + slPct * rr)).toFixed(2) : +(p * (1 - slPct * rr)).toFixed(2);
+  state.position = {
+    symbol: state.symbol,
+    side,
+    shares,
+    entry: p,
+    sl,
+    tp,
+    rr
+  };
+  renderAll();
+}
+
+function closePosition(exitPrice, reason = "市價平倉") {
+  const pos = state.position;
+  if (!pos) return;
+  const gross = pos.side === "long"
+    ? (exitPrice - pos.entry) * pos.shares
+    : (pos.entry - exitPrice) * pos.shares;
+  const cost = calcCosts(pos.entry, exitPrice, pos.shares);
+  const net = Math.round(gross - cost);
+  state.realized += net;
+  state.equity += net;
+  state.history.unshift({
+    symbol: pos.symbol,
+    side: pos.side === "long" ? "做多" : "做空",
+    shares: pos.shares,
+    entry: pos.entry,
+    exit: exitPrice,
+    sl: pos.sl,
+    tp: pos.tp,
+    net,
+    reason
+  });
+  state.position = null;
+  renderAll();
+}
+
+function checkAutoSLTP(high, low) {
+  const pos = state.position;
+  if (!pos) return;
+  if (pos.side === "long") {
+    if (low <= pos.sl) closePosition(pos.sl, "觸及止損");
+    else if (high >= pos.tp) closePosition(pos.tp, "觸及止盈");
+  } else {
+    if (high >= pos.sl) closePosition(pos.sl, "觸及止損");
+    else if (low <= pos.tp) closePosition(pos.tp, "觸及止盈");
+  }
+}
+
+function resetAccount() {
+  state.equity = 1000000;
+  state.realized = 0;
+  state.position = null;
+  state.history = [];
+  renderAll();
+}
+
+function restartTimers() {
+  clearInterval(state.simTimer);
+  clearInterval(state.liveTimer);
+  $("simControls").style.display = state.mode === "sim" ? "flex" : "none";
+  $("dataSource").disabled = state.mode !== "live";
+
+  if (state.mode === "sim") {
+    hideBanner();
+    setStatus("模擬練習中", "sim");
+    if (state.speed > 0) {
+      state.simTimer = setInterval(stepSimBar, Math.round(1500 / state.speed));
+    }
+  } else {
+    fetchLiveQuote();
+    const ms = Math.max(2000, (Number(workerCfg.intervalSec) || 5) * 1000);
+    state.liveTimer = setInterval(fetchLiveQuote, ms);
+  }
+}
+
+function drawChart() {
+  const canvas = $("chart");
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const bars = state.bars;
+  if (!bars.length) return;
+  const padR = 64, padT = 16, padB = 22;
+  const chartW = w - padR;
+  const chartH = h - padT - padB;
+
+  let minP = Math.min(...bars.map(b => b.low));
+  let maxP = Math.max(...bars.map(b => b.high));
+  if (state.position) {
+    minP = Math.min(minP, state.position.sl, state.position.tp);
+    maxP = Math.max(maxP, state.position.sl, state.position.tp);
+  }
+  const range = Math.max(0.01, maxP - minP);
+  const yOf = (p) => padT + ((maxP - p) / range) * chartH;
+  const stepX = chartW / bars.length;
+
+  // K 線
+  bars.forEach((b, i) => {
+    const x = i * stepX + stepX / 2;
+    const isUp = b.close >= b.open;
+    const color = isUp ? "#ef4444" : "#22c55e";
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(b.high));
+    ctx.lineTo(x, yOf(b.low));
+    ctx.stroke();
+
+    const yO = yOf(b.open), yC = yOf(b.close);
+    const bodyH = Math.max(2, Math.abs(yC - yO));
+    ctx.fillRect(x - stepX * 0.32, Math.min(yO, yC), Math.max(2, stepX * 0.64), bodyH);
+  });
+
+  // 均線
+  function drawMA(period, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    let started = false;
+    for (let i = period - 1; i < bars.length; i++) {
+      let sum = 0;
+      for (let j = i - period + 1; j <= i; j++) sum += bars[j].close;
+      const x = i * stepX + stepX / 2;
+      const y = yOf(sum / period);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  if ($("showMA5").checked) drawMA(5, "#facc15");
+  if ($("showMA20").checked) drawMA(20, "#38bdf8");
+
+  // 持倉水平線
+  function drawHLine(price, color, label) {
+    const y = yOf(price);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(chartW, y);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = "11px sans-serif";
+    ctx.fillText(`${label} ${price}`, chartW + 4, y + 4);
+    ctx.restore();
+  }
+  drawHLine(state.curPrice, "#94a3b8", "現");
+  if (state.position) {
+    drawHLine(state.position.entry, "#38bdf8", "進");
+    drawHLine(state.position.sl, "#ef4444", "SL");
+    drawHLine(state.position.tp, "#22c55e", "TP");
+  }
+}
+
+function renderAll() {
+  $("curSymbol").textContent = `${state.symbol} ${state.symbolName}`;
+  $("curPrice").textContent = state.curPrice.toFixed(2);
+  const last = state.bars[state.bars.length - 1];
+  if (last) {
+    $("ohlcText").textContent = `O ${last.open}  H ${last.high}  L ${last.low}  C ${last.close}`;
+  }
+
+  const { p, slPct, rr, shares } = getOrderPlan();
+  const longSL = (p * (1 - slPct)).toFixed(2);
+  const longTP = (p * (1 + slPct * rr)).toFixed(2);
+  $("orderPreview").innerHTML = `
+    預計下單：<b>${shares.toLocaleString()} 股</b><br/>
+    做多參考 → 止損 <b style="color:var(--down)">${longSL}</b> / 止盈 <b style="color:var(--up)">${longTP}</b><br/>
+    風報比：<b>1 : ${rr}</b>（止損 ${ (slPct*100).toFixed(1) }%）
+  `;
+
+  let unrealized = 0;
+  if (state.position) {
+    const pos = state.position;
+    const gross = pos.side === "long"
+      ? (state.curPrice - pos.entry) * pos.shares
+      : (pos.entry - state.curPrice) * pos.shares;
+    unrealized = Math.round(gross - calcCosts(pos.entry, state.curPrice, pos.shares));
+    $("posBox").innerHTML = `
+      <b>${pos.symbol} ${pos.side === "long" ? "做多" : "做空"}</b> ${pos.shares.toLocaleString()} 股<br/>
+      進場：${pos.entry}｜SL：${pos.sl}｜TP：${pos.tp}<br/>
+      預估淨損益：<b style="color:${unrealized>=0?'var(--up)':'var(--down)'}">${unrealized.toLocaleString()} 元</b>
+    `;
+    $("btnClosePos").disabled = false;
+  } else {
+    $("posBox").textContent = "目前無持倉";
+    $("btnClosePos").disabled = true;
+  }
+
+  $("mEquity").textContent = (state.equity + unrealized).toLocaleString();
+  $("mUnrealized").textContent = unrealized.toLocaleString();
+  $("mRealized").textContent = state.realized.toLocaleString();
+  const wins = state.history.filter(h => h.net > 0).length;
+  $("mTrades").textContent = state.history.length;
+  $("mWinRate").textContent = state.history.length
+    ? `${Math.round((wins / state.history.length) * 100)}%`
+    : "0%";
+
+  $("historyBody").innerHTML = state.history.slice(0, 15).map(h => `
+    <tr>
+      <td>${h.symbol}</td>
+      <td>${h.side}</td>
+      <td>${h.shares.toLocaleString()}</td>
+      <td>${h.entry}</td>
+      <td>${h.exit}</td>
+      <td>${h.sl} / ${h.tp}</td>
+      <td style="color:${h.net>=0?'var(--up)':'var(--down)'}">${h.net.toLocaleString()} (${h.reason})</td>
+    </tr>
+  `).join("");
+
+  drawChart();
+}
+
+function bindEvents() {
+  $("tickerSelect").addEventListener("change", (e) => selectSymbol(e.target.value));
+  $("btnCustomTicker").addEventListener("click", () => selectSymbol($("customTicker").value));
+  $("customTicker").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") selectSymbol($("customTicker").value);
+  });
+
+  $("dataMode").addEventListener("change", (e) => {
+    state.mode = e.target.value;
+    restartTimers();
+  });
+  $("dataSource").addEventListener("change", (e) => {
+    state.source = e.target.value;
+    if (state.mode === "live") fetchLiveQuote();
+  });
+
+  $("btnFallbackSim").addEventListener("click", () => {
+    state.mode = "sim";
+    $("dataMode").value = "sim";
+    restartTimers();
+  });
+
+  $("sizeMode").addEventListener("change", (e) => {
+    $("sizeLabel").textContent = e.target.value === "risk" ? "風險金額 (元)" : "股數 (千股倍數)";
+    $("sizeValue").value = e.target.value === "risk" ? 5000 : 1000;
+    renderAll();
+  });
+  ["sizeValue", "slPct", "rrRatio", "feeDiscount", "taxPct", "showMA5", "showMA20"].forEach(id => {
+    $(id).addEventListener("input", renderAll);
+    $(id).addEventListener("change", renderAll);
+  });
+
+  $("btnLong").addEventListener("click", () => enterPosition("long"));
+  $("btnShort").addEventListener("click", () => enterPosition("short"));
+  $("btnClosePos").addEventListener("click", () => closePosition(state.curPrice, "手動平倉"));
+  $("btnReset").addEventListener("click", resetAccount);
+  $("btnNextBar").addEventListener("click", stepSimBar);
+
+  document.querySelectorAll("#simControls button[data-speed]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.speed = Number(btn.dataset.speed);
+      restartTimers();
+    });
+  });
+
+  // 設定視窗
+  $("btnOpenSettings").addEventListener("click", () => {
+    $("cfgUrl").value = workerCfg.url || DEFAULT_WORKER;
+    $("cfgToken").value = workerCfg.token || "";
+    $("cfgInterval").value = workerCfg.intervalSec || 5;
+    $("settingsModal").style.display = "flex";
+  });
+  $("btnCloseSettings").addEventListener("click", () => {
+    $("settingsModal").style.display = "none";
+  });
+  $("btnSaveSettings").addEventListener("click", () => {
+    workerCfg = {
+      url: ($("cfgUrl").value || DEFAULT_WORKER).trim().replace(/\/+$/, ""),
+      token: $("cfgToken").value.trim(),
+      intervalSec: Math.max(2, Number($("cfgInterval").value) || 5)
+    };
+    localStorage.setItem("tw_dt_worker_cfg", JSON.stringify(workerCfg));
+    $("settingsModal").style.display = "none";
+    if (state.mode === "live") restartTimers();
+  });
+
+  window.addEventListener("resize", drawChart);
+}
+
+initTickers();
+seedBars(PRESET_TICKERS[0].base);
+bindEvents();
+restartTimers();
+renderAll();
+</script>
 </body>
 </html>
