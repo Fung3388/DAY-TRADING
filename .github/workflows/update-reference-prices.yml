@@ -1,0 +1,35 @@
+name: 每日更新參考價
+
+# 台灣時間週一至週五早上 07:00（UTC 前一日 23:00）執行，
+# 開盤前把最近交易日收盤價寫入 reference-prices.json。
+# 證交所 OpenAPI 的收盤資料約延遲半天，早上抓到的就是昨收，
+# 正好當今天練習的起始價與昨高／昨低。
+on:
+  schedule:
+    - cron: "0 23 * * 0-4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓取最近交易日收盤價
+        run: python scripts/update_reference_prices.py --output reference-prices.json
+      - name: 有變更才提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add reference-prices.json
+          if git diff --cached --quiet; then
+            echo "參考價無變更"
+          else
+            git commit -m "每日更新參考價"
+            git push
+          fi
