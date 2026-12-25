@@ -321,6 +321,7 @@
           <button class="tf-btn active" data-tf="5m">5分K</button>
           <button class="tf-btn" data-tf="15m">15分K</button>
           <button class="tf-btn" data-tf="30m">30分K</button>
+          <button class="tf-btn" data-tf="60m">60分K</button>
           <button class="tf-btn" data-tf="1d">日K</button>
         </span>
       </div>
@@ -643,6 +644,7 @@ function seedPrevDayFromBase(base) {
 function getTfVolFactor() {
   if (state.timeframe === "15m") return 1.6;
   if (state.timeframe === "30m") return 2.2;
+  if (state.timeframe === "60m") return 3.0;
   if (state.timeframe === "1d") return 3.8;
   return 1.0;
 }
@@ -653,10 +655,10 @@ function makeBarLabel(idx, total) {
     d.setDate(d.getDate() - (total - 1 - idx));
     return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
   }
-  const stepMin = state.timeframe === "15m" ? 15 : state.timeframe === "30m" ? 30 : 5;
+  const stepMin = state.timeframe === "15m" ? 15 : state.timeframe === "30m" ? 30 : state.timeframe === "60m" ? 60 : 5;
   const startMin = 9 * 60; // 09:00 開盤
   const curMin = startMin + idx * stepMin;
-  const hh = Math.floor(curMin / 60);
+  const hh = Math.floor(curMin / 60) % 24;
   const mm = curMin % 60;
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
