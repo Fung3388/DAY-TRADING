@@ -330,6 +330,7 @@
         <label style="margin-left:8px;"><input type="checkbox" id="showMA20" checked /> 20MA</label>
         <label style="margin-left:8px;"><input type="checkbox" id="showPrevLevels" checked /> 昨K支撐壓力</label>
         <label style="margin-left:8px;"><input type="checkbox" id="showPivot" checked /> Pivot樞軸</label>
+        <label style="margin-left:8px;"><input type="checkbox" id="showVolume" checked /> 成交量</label>
       </div>
     </div>
 
@@ -471,6 +472,7 @@
     <p><b>停損</b>是進場前先決定「錯了在哪裡出場」。例如股價 100 元、止損 1.2%，做多止損約在 98.8 元附近。</p>
     <p><b>風報比 1：3</b>代表預計賺的距離是賠的 3 倍。風報比越高，需要的勝率越低，但太遠的止盈也可能碰不到，要配合盤勢練習。</p>
     <p><b>倉位計算</b>不是先決定買幾張，而是先決定最多賠多少：建議股數約等於風險金額除以每股止損距離，再扣除手續費與證交稅影響。高價股算出來常不到 1,000 股，這時用零股練習才是正確的風控。</p>
+    <p><b>量價判讀</b>是看成交量有沒有跟上價格。突破昨高時量比放大（放量），突破比較可信；量縮的突破容易是假突破。趨勢盤順勢放量、回檔縮量是健康走勢；開高爆量後量縮陰跌，常是開高走低的警訊。本頁成交量為模擬生成，量比是目前量除以前 5 根平均量。</p>
     <p><b>昨高／昨低</b>常被視為短線壓力與支撐；<b>Pivot</b>是昨高、昨低、昨收的平均，可當多空分界參考。它們不是保證有效的訊號，重點是練習突破、跌破與假突破時如何反應。</p>
   </article>
 
@@ -663,6 +665,44 @@ function makeBarLabel(idx, total) {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
+// 虛擬成交量：跟情境與漲跌方向連動，練量價判讀（突破放量、回檔縮量、假突破量縮）。
+function scenarioVolumeFactor(move) {
+  const step = state.simStep;
+  switch (state.scenario) {
+    case "uptrend": return move >= 0 ? 1.4 : 0.65;
+    case "downtrend": return move < 0 ? 1.4 : 0.65;
+    case "fakeBreakout":
+      if (step >= 16 && step < 24) return 2.2; // 突破當下爆量
+      if (step >= 24 && step < 48) return 0.55; // 突破失敗後量縮
+      return move >= 0 ? 1.2 : 0.8;
+    case "gapFade":
+      if (step < 6) return 2.4; // 開盤爆量
+      if (step < 42) return 0.7; // 量縮陰跌
+      return 0.9;
+    case "vReversal":
+      if (step >= 18 && step < 28) return 2.2; // 底部恐慌量
+      if (step >= 28 && step < 52) return move >= 0 ? 1.35 : 0.7;
+      return move < 0 ? 1.15 : 0.8;
+    default:
+      return 0.8; // 區間震盪量能平平
+  }
+}
+function makeVolume(move, vf, base) {
+  const raw = base * (0.65 + Math.random() * 0.7) * vf
+    * (1 + Math.abs(move) * 70) * scenarioVolumeFactor(move);
+  const prev = state.bars.length ? state.bars[state.bars.length - 1].vol : 0;
+  const smoothed = prev > 0 ? prev * 0.35 + raw * 0.65 : raw;
+  return Math.max(10, Math.round(smoothed));
+}
+function volumeRatio(index) {
+  const bar = state.bars[index];
+  if (!bar || !(bar.vol > 0)) return null;
+  const prev = state.bars.slice(Math.max(0, index - 5), index).filter(b => b.vol > 0);
+  if (!prev.length) return null;
+  const avg = prev.reduce((sum, b) => sum + b.vol, 0) / prev.length;
+  return avg > 0 ? bar.vol / avg : null;
+}
+
 function seedBars(basePrice) {
   state.bars = [];
   state.anchorPrice = basePrice;
@@ -677,7 +717,7 @@ function seedBars(basePrice) {
     const close = roundToTick(open * (1 + drift + noise));
     const high = roundToTick(Math.max(open, close) * (1 + Math.random() * 0.002 * vf));
     const low = roundToTick(Math.min(open, close) * (1 - Math.random() * 0.002 * vf));
-    const vol = Math.floor((50 + Math.random() * 250) * vf * (1 + Math.abs(drift + noise) * 90));
+    const vol = makeVolume(drift + noise, vf, 200);
     state.bars.push({ open, high, low, close, vol, time: makeBarLabel(i, total) });
     p = close;
     state.simStep++;
@@ -774,7 +814,7 @@ function stepSimBar() {
   const close = roundToTick(open * (1 + drift + noise));
   const high = roundToTick(Math.max(open, close) * (1 + Math.random() * 0.0025 * vf));
   const low = roundToTick(Math.min(open, close) * (1 - Math.random() * 0.0025 * vf));
-  const vol = Math.floor((80 + Math.random() * 320) * vf * (1 + Math.abs(drift + noise) * 90));
+  const vol = makeVolume(drift + noise, vf, 240);
   const time = makeBarLabel(state.bars.length, state.bars.length + 1);
   state.bars.push({ open, high, low, close, vol, time });
   if (state.bars.length > 90) state.bars.shift();
@@ -899,7 +939,8 @@ function saveProgress() {
         sizeMode: $("sizeMode").value, sizeValue: $("sizeValue").value,
         slPct: $("slPct").value, rrRatio: $("rrRatio").value,
         feeDiscount: $("feeDiscount").value, taxPct: $("taxPct").value,
-        riskIncludeCosts: $("riskIncludeCosts").checked
+        riskIncludeCosts: $("riskIncludeCosts").checked,
+        showVolume: $("showVolume").checked
       }
     }));
   } catch (e) { /* 隱私模式等情況下忽略 */ }
@@ -933,6 +974,7 @@ function loadProgress() {
     if (st.feeDiscount) $("feeDiscount").value = st.feeDiscount;
     if (st.taxPct) $("taxPct").value = st.taxPct;
     if (typeof st.riskIncludeCosts === "boolean") $("riskIncludeCosts").checked = st.riskIncludeCosts;
+    if (typeof st.showVolume === "boolean") $("showVolume").checked = st.showVolume;
     $("sizeLabel").textContent = $("sizeMode").value === "risk" ? "風險金額 (元)" : "股數 (可零股)";
     $("scenarioSelect").value = state.scenario;
     if ($("tickerSelect").querySelector(`option[value="${state.symbol}"]`)) $("tickerSelect").value = state.symbol;
@@ -1016,6 +1058,11 @@ function drawChart() {
   const padR = 82, padT = 16, padB = 22;
   const chartW = w - padR;
   const chartH = h - padT - padB;
+  const showVol = $("showVolume").checked;
+  const volH = showVol ? Math.round(chartH * 0.18) : 0;
+  const priceH = chartH - volH - (showVol ? 8 : 0);
+  const volTop = padT + priceH + 8;
+  const volBottom = h - padB;
 
   let minP = Math.min(...bars.map(b => b.low));
   let maxP = Math.max(...bars.map(b => b.high));
@@ -1028,7 +1075,7 @@ function drawChart() {
     maxP = Math.max(maxP, state.position.sl, state.position.tp);
   }
   const range = Math.max(0.01, maxP - minP);
-  const yOf = (p) => padT + ((maxP - p) / range) * chartH;
+  const yOf = (p) => padT + ((maxP - p) / range) * priceH;
   const stepX = chartW / bars.length;
 
   function drawHLine(price, color, label, dash = [5, 4]) {
@@ -1091,6 +1138,43 @@ function drawChart() {
   if ($("showMA5").checked) drawMA(5, "#facc15");
   if ($("showMA20").checked) drawMA(20, "#38bdf8");
 
+  // 成交量副圖（模擬量）與 5 根均量線
+  if (showVol) {
+    const maxVol = Math.max(1, ...bars.map(b => b.vol || 0));
+    ctx.save();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.beginPath();
+    ctx.moveTo(0, volTop - 4);
+    ctx.lineTo(chartW, volTop - 4);
+    ctx.stroke();
+    bars.forEach((b, i) => {
+      const x = i * stepX + stepX / 2;
+      const bh = Math.max(1, ((b.vol || 0) / maxVol) * (volBottom - volTop));
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = b.close >= b.open ? "#ef4444" : "#22c55e";
+      ctx.fillRect(x - stepX * 0.32, volBottom - bh, Math.max(2, stepX * 0.64), bh);
+    });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    let vStarted = false;
+    for (let i = 4; i < bars.length; i++) {
+      let sum = 0;
+      for (let j = i - 4; j <= i; j++) sum += bars[j].vol || 0;
+      const x = i * stepX + stepX / 2;
+      const y = volBottom - ((sum / 5) / maxVol) * (volBottom - volTop);
+      if (!vStarted) { ctx.moveTo(x, y); vStarted = true; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px sans-serif";
+    ctx.fillText("成交量（模擬）", 4, volTop + 11);
+    ctx.fillText(maxVol.toLocaleString(), chartW + 4, volTop + 11);
+    ctx.restore();
+  }
+
   // 底部時間軸刻度
   ctx.fillStyle = "#94a3b8";
   ctx.font = "11px sans-serif";
@@ -1115,8 +1199,8 @@ function drawChart() {
     const hi = state.hoverIndex;
     const hb = bars[hi];
     const hx = hi * stepX + stepX / 2;
-    const hy = state.hoverY != null ? Math.max(padT, Math.min(h - padB, state.hoverY)) : yOf(hb.close);
-    const hoverPrice = (maxP - ((hy - padT) / chartH) * range).toFixed(2);
+    const hy = state.hoverY != null ? Math.max(padT, Math.min(padT + priceH, state.hoverY)) : yOf(hb.close);
+    const hoverPrice = (maxP - ((hy - padT) / priceH) * range).toFixed(2);
 
     ctx.save();
     ctx.setLineDash([4, 4]);
@@ -1156,25 +1240,31 @@ function drawChart() {
   }
 }
 
-function updateOhlcDisplay(bar) {
+function updateOhlcDisplay(bar, index) {
   const el = $("ohlcText");
   if (!el || !bar) return;
+  const idx = Number.isInteger(index) ? index : state.bars.length - 1;
+  const ratio = volumeRatio(idx);
+  const ratioText = ratio == null ? ""
+    : ` 量比 <b>${ratio.toFixed(2)}</b>${ratio >= 1.5 ? "（放量）" : ratio <= 0.7 ? "（縮量）" : ""}`;
   const tHtml = bar.time ? `<span class="ohlc-t">[${bar.time}]</span>` : "";
   el.innerHTML = `${tHtml}`
     + `<span class="ohlc-o">開 <b>${bar.open}</b></span>`
     + `<span class="ohlc-h">高 <b>${bar.high}</b></span>`
     + `<span class="ohlc-l">低 <b>${bar.low}</b></span>`
-    + `<span class="ohlc-c">收 <b>${bar.close}</b></span>`;
+    + `<span class="ohlc-c">收 <b>${bar.close}</b></span>`
+    + `<span class="ohlc-v">量 <b>${(bar.vol || 0).toLocaleString()}</b>${ratioText}</span>`;
 }
 
 function renderAll() {
   $("curSymbol").textContent = `${state.symbol} ${state.symbolName}`;
   $("curPrice").textContent = fmtPrice(state.curPrice);
-  const activeBar = (state.hoverIndex >= 0 && state.bars[state.hoverIndex])
-    ? state.bars[state.hoverIndex]
-    : state.bars[state.bars.length - 1];
+  const activeIndex = (state.hoverIndex >= 0 && state.bars[state.hoverIndex])
+    ? state.hoverIndex
+    : state.bars.length - 1;
+  const activeBar = state.bars[activeIndex];
   if (activeBar) {
-    updateOhlcDisplay(activeBar);
+    updateOhlcDisplay(activeBar, activeIndex);
   }
 
   updateKeyBar();
@@ -1272,7 +1362,7 @@ function bindEvents() {
     $("sizeValue").value = e.target.value === "risk" ? 5000 : 1000;
     renderAll();
   });
-  ["sizeValue", "slPct", "rrRatio", "feeDiscount", "taxPct", "riskIncludeCosts", "showMA5", "showMA20", "showPrevLevels", "showPivot"].forEach(id => {
+  ["sizeValue", "slPct", "rrRatio", "feeDiscount", "taxPct", "riskIncludeCosts", "showMA5", "showMA20", "showPrevLevels", "showPivot", "showVolume"].forEach(id => {
     $(id).addEventListener("input", () => { saveProgress(); renderAll(); });
     $(id).addEventListener("change", () => { saveProgress(); renderAll(); });
   });
@@ -1307,7 +1397,7 @@ function bindEvents() {
       state.hoverY = y;
       const hb = state.bars[state.hoverIndex];
       if (hb) {
-        updateOhlcDisplay(hb);
+        updateOhlcDisplay(hb, state.hoverIndex);
       }
       drawChart();
     } else {
@@ -1321,7 +1411,7 @@ function bindEvents() {
     state.hoverY = null;
     const last = state.bars[state.bars.length - 1];
     if (last) {
-      updateOhlcDisplay(last);
+      updateOhlcDisplay(last, state.bars.length - 1);
     }
     drawChart();
   });
