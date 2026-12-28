@@ -230,6 +230,8 @@
       .order-panel #btnLong, .order-panel #btnShort { grid-column: span 1; }
       .order-panel #posBox, .order-panel #btnShareScore { grid-column: 1 / -1; }
     }
+    .trade-bar { display: flex; gap: 8px; margin: 8px 0; }
+    .trade-bar button { flex: 1; padding: 12px 6px; font-size: 16px; font-weight: 700; }
     .controls-row {
       display: flex;
       flex-wrap: wrap;
@@ -373,6 +375,11 @@
     </div>
 
     <div id="ohlcText" class="ohlc-strip">模擬K線載入中...</div>
+    <div class="trade-bar">
+      <button class="btn-long" id="btnLong">做多進場</button>
+      <button class="btn-short" id="btnShort">做空進場</button>
+      <button class="btn-close" id="btnClosePos" disabled>市價平倉</button>
+    </div>
     <canvas id="chart"></canvas>
 
     <div class="controls-row" id="simControls">
@@ -442,12 +449,6 @@
 
     <label class="order-check" style="display:block;font-size:12px;color:var(--muted);margin-top:4px;"><input type="checkbox" id="riskIncludeCosts" checked /> 風險金額含手續費與證交稅（較保守）</label>
     <div class="preview-box" id="orderPreview">計算中...</div>
-
-    <div class="grid-2" style="margin-top:8px;">
-      <button class="btn-long" id="btnLong">做多進場</button>
-      <button class="btn-short" id="btnShort">做空進場</button>
-    </div>
-    <button class="btn-close" id="btnClosePos" style="width:100%;margin-top:8px;" disabled>市價平倉</button>
 
     <div class="preview-box" id="posBox" style="margin-top:12px;">目前無持倉</div>
     <button id="btnShareScore" style="width:100%;margin-top:8px;">分享／複製我的練習成績</button>
